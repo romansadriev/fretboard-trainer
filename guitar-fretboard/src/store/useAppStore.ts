@@ -15,19 +15,21 @@
 
 import { create } from 'zustand'
 import {
+  applyChordShape,
   applyPositionFilter,
   computeFretboard,
   getAllRoots,
   getAvailableChords,
   getAvailableScales,
+  getChordShapes,
   getDiatonicChords,
   getOrderedActiveNotes,
   getScalePositions,
   getSelectionLabel,
   getToneNames,
-  reduceChordToOneNotePerString,
 } from '../engine/FretboardEngine'
 import type {
+  ChordShape,
   DiatonicChord,
   DisplayMode,
   FretboardMatrix,
@@ -67,17 +69,16 @@ interface AppState {
   /** Notes the current scale/chord is built from, root first, e.g. ["F", "A", "C"] */
   toneNames: string[]
 
-  // ── Canonical positions ("boxes" for scales, compact voicings for chords) ───
+  // ── Canonical scale positions ("boxes") ─────────────────────────────────────
   scalePositions: ScalePosition[]
   /** 1-based position number, or null for the whole-neck view */
   selectedPositionIndex: number | null
-  /**
-   * Chord mode only: when false (default), a selected position shows just
-   * one fret per string — a single "primary" shape a beginner can place
-   * fingers on. When true, reveals every occurrence of the chord's notes
-   * within that position, for players who want to explore alternatives.
-   */
-  chordShowAllNotes: boolean
+
+  // ── Real chord fingerings (chord mode) ─────────────────────────────────────
+  /** Playable grips for the current chord, easiest first. Empty for bass. */
+  chordShapes: ChordShape[]
+  /** Index into chordShapes, or null to show the chord's notes across the neck */
+  selectedShapeIndex: number | null
 
   // ── Diatonic chords (all 7 chords of a key, independent of the main query) ──
   keyRoot: string
@@ -99,7 +100,7 @@ interface AppState {
   setKeyQuality: (quality: KeyQuality) => void
   selectDiatonicChord: (chord: DiatonicChord) => void
   setSelectedPosition: (index: number | null) => void
-  setChordShowAllNotes: (value: boolean) => void
+  setSelectedShape: (index: number | null) => void
   setInstrument: (instrument: InstrumentId) => void
   setLanguage: (language: Language) => void
 
@@ -112,62 +113,86 @@ interface AppState {
 /** A little headroom past a position's last fret so it isn't flush against the slider's edge */
 const POSITION_FRET_PADDING = 2
 
-/**
- * Sensible default position when landing on a mode fresh (mode switch, a
- * newly picked diatonic chord, an instrument change): chords default to a
- * single compact voicing (Position 1) since showing every occurrence of a
- * chord's notes across the whole neck at once is hard to read as "one
- * shape to play" — scales keep the traditional whole-neck overview.
- */
-function defaultPositionForMode(mode: DisplayMode): number | null {
-  return mode === 'chord' ? 1 : null
+interface DisplayInput {
+  query: FretboardQuery
+  tuning: NoteName[]
+  instrument: InstrumentId
+  /** Scale mode: which box is applied, or null for the whole neck */
+  selectedPositionIndex: number | null
+  /** Chord mode: which fingering is shown, or null for "all notes on the neck" */
+  selectedShapeIndex: number | null
 }
 
-/**
- * Recomputes everything derived from (query, selectedPositionIndex):
- * the list of available positions, which one (if any) is actually applied,
- * the resulting matrix/label/playback notes, and — if a position needs more
- * frets than currently shown — a bumped-up fretCount so it's visible.
- *
- * Positions are computed for both scale and chord mode — for a chord this
- * narrows the (otherwise overwhelming) every-occurrence-on-the-neck view down
- * to one compact, hand-span voicing at a time, the same box-shifting logic
- * used for scale positions.
- */
-function computeDisplay(
-  query: FretboardQuery,
-  selectedPositionIndex: number | null,
-  tuning: NoteName[],
-  chordShowAllNotes: boolean = false,
-): {
+interface DisplayResult {
   fretCount: number
   matrix: FretboardMatrix
   selectionLabel: string
   orderedActiveNotes: PlaybackNote[]
   toneNames: string[]
   scalePositions: ScalePosition[]
-} {
+  chordShapes: ChordShape[]
+}
+
+/**
+ * Recomputes everything the fretboard shows for the current selection.
+ *
+ * The two modes work differently on purpose:
+ *  - Chord mode shows ONE real fingering at a time (from the curated shape
+ *    tables), with unplayed strings muted — what a chord book prints.
+ *    Picking null instead shows every place the chord's notes occur, which
+ *    is a theory view, not something to grab with a hand.
+ *  - Scale mode keeps the traditional box positions, where "every scale note
+ *    inside this fret window" is exactly right.
+ */
+function computeDisplay(input: DisplayInput): DisplayResult {
+  const { query, tuning, instrument, selectedPositionIndex, selectedShapeIndex } = input
+  const baseFretCount = query.fretCount ?? 15
+  const selectionLabel = getSelectionLabel(query)
+  const toneNames = getToneNames(query)
+
+  if (query.mode === 'chord') {
+    const chordShapes = getChordShapes(query.root, query.type as ChordType, instrument)
+    const shape = selectedShapeIndex === null ? null : chordShapes[selectedShapeIndex] ?? null
+
+    const highestFret = shape
+      ? Math.max(...shape.frets.filter((f): f is number => f !== null))
+      : 0
+    const fretCount = shape
+      ? Math.max(baseFretCount, highestFret + POSITION_FRET_PADDING)
+      : baseFretCount
+
+    const rawMatrix = computeFretboard({ ...query, fretCount }, tuning)
+    const matrix = shape ? applyChordShape(rawMatrix, shape) : rawMatrix
+
+    return {
+      fretCount,
+      matrix,
+      selectionLabel,
+      orderedActiveNotes: getOrderedActiveNotes(matrix),
+      toneNames,
+      scalePositions: [],
+      chordShapes,
+    }
+  }
+
   const scalePositions = getScalePositions(query, tuning)
   const selectedPosition = scalePositions.find((p) => p.index === selectedPositionIndex) ?? null
 
-  const baseFretCount = query.fretCount ?? 15
   const fretCount = selectedPosition
     ? Math.max(baseFretCount, selectedPosition.endFret + POSITION_FRET_PADDING)
     : baseFretCount
 
   const rawMatrix = computeFretboard({ ...query, fretCount }, tuning)
-  let matrix = applyPositionFilter(rawMatrix, selectedPosition)
-  if (query.mode === 'chord' && selectedPosition && !chordShowAllNotes) {
-    matrix = reduceChordToOneNotePerString(matrix)
-  }
+  const matrix = applyPositionFilter(rawMatrix, selectedPosition)
 
   return {
     fretCount,
     matrix,
-    selectionLabel: getSelectionLabel(query),
+    selectionLabel,
     orderedActiveNotes: getOrderedActiveNotes(matrix),
-    toneNames: getToneNames(query),
+    toneNames,
     scalePositions,
+    chordShapes: [],
   }
 }
 
@@ -185,6 +210,37 @@ const initialQueryForInstrument: FretboardQuery = {
   fretCount: initialInstrumentConfig.defaultFretCount,
 }
 
+/**
+ * Recomputes the display for the current state with a few fields overridden.
+ * Every action funnels through here, so the fretboard can never drift out of
+ * sync with the selection that produced it.
+ */
+function refresh(
+  state: AppState,
+  overrides: Partial<
+    Pick<
+      AppState,
+      | 'root'
+      | 'type'
+      | 'mode'
+      | 'fretCount'
+      | 'tuning'
+      | 'instrument'
+      | 'selectedPositionIndex'
+      | 'selectedShapeIndex'
+    >
+  > = {},
+): DisplayResult {
+  const next = { ...state, ...overrides }
+  return computeDisplay({
+    query: { root: next.root, type: next.type, mode: next.mode, fretCount: next.fretCount },
+    tuning: next.tuning,
+    instrument: next.instrument,
+    selectedPositionIndex: next.selectedPositionIndex,
+    selectedShapeIndex: next.selectedShapeIndex,
+  })
+}
+
 export const useAppStore = create<AppState>((set) => ({
   // ── Initial state ──────────────────────────────────────────────────────────
   instrument: initialInstrument,
@@ -196,13 +252,15 @@ export const useAppStore = create<AppState>((set) => ({
   type: initialQueryForInstrument.type,
   mode: initialQueryForInstrument.mode,
 
-  selectedPositionIndex: defaultPositionForMode(initialQueryForInstrument.mode),
-  chordShowAllNotes: false,
-  ...computeDisplay(
-    initialQueryForInstrument,
-    defaultPositionForMode(initialQueryForInstrument.mode),
-    initialInstrumentConfig.tuning,
-  ),
+  selectedPositionIndex: null,
+  selectedShapeIndex: 0,
+  ...computeDisplay({
+    query: initialQueryForInstrument,
+    tuning: initialInstrumentConfig.tuning,
+    instrument: initialInstrument,
+    selectedPositionIndex: null,
+    selectedShapeIndex: 0,
+  }),
 
   keyRoot: initialQueryForInstrument.root,
   keyQuality: 'minor',
@@ -217,33 +275,14 @@ export const useAppStore = create<AppState>((set) => ({
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
+  // A new root or type means a different set of fingerings, so the chord
+  // shape resets to the easiest one (nearest the nut) rather than keeping an
+  // index that pointed at some unrelated grip.
   setRoot: (root) =>
-    set((state) => {
-      const query: FretboardQuery = {
-        root,
-        type: state.type,
-        mode: state.mode,
-        fretCount: state.fretCount,
-      }
-      return {
-        root,
-        ...computeDisplay(query, state.selectedPositionIndex, state.tuning, state.chordShowAllNotes),
-      }
-    }),
+    set((state) => ({ root, selectedShapeIndex: 0, ...refresh(state, { root, selectedShapeIndex: 0 }) })),
 
   setType: (type) =>
-    set((state) => {
-      const query: FretboardQuery = {
-        root: state.root,
-        type,
-        mode: state.mode,
-        fretCount: state.fretCount,
-      }
-      return {
-        type,
-        ...computeDisplay(query, state.selectedPositionIndex, state.tuning, state.chordShowAllNotes),
-      }
-    }),
+    set((state) => ({ type, selectedShapeIndex: 0, ...refresh(state, { type, selectedShapeIndex: 0 }) })),
 
   setMode: (mode) =>
     set((state) => {
@@ -259,33 +298,18 @@ export const useAppStore = create<AppState>((set) => ({
         newType = 'major' as ChordType
       }
 
-      const query: FretboardQuery = {
-        root: state.root,
-        type: newType,
-        mode,
-        fretCount: state.fretCount,
-      }
-      // Start fresh with the mode's default position whenever mode changes:
-      // whole-neck overview for scales, one compact voicing for chords.
-      const defaultPosition = defaultPositionForMode(mode)
-      return {
+      // Fresh start for the mode being entered: scales open on the whole-neck
+      // overview, chords on their easiest fingering.
+      const overrides = {
         mode,
         type: newType,
-        selectedPositionIndex: defaultPosition,
-        ...computeDisplay(query, defaultPosition, state.tuning, state.chordShowAllNotes),
+        selectedPositionIndex: null,
+        selectedShapeIndex: 0,
       }
+      return { ...overrides, ...refresh(state, overrides) }
     }),
 
-  setFretCount: (fretCount) =>
-    set((state) => {
-      const query: FretboardQuery = {
-        root: state.root,
-        type: state.type,
-        mode: state.mode,
-        fretCount,
-      }
-      return computeDisplay(query, state.selectedPositionIndex, state.tuning, state.chordShowAllNotes)
-    }),
+  setFretCount: (fretCount) => set((state) => refresh(state, { fretCount })),
 
   setVolume: (volume) => set({ volume }),
 
@@ -303,77 +327,42 @@ export const useAppStore = create<AppState>((set) => ({
       diatonicChords: getDiatonicChords(state.keyRoot, keyQuality),
     })),
 
-  // Displays one diatonic chord on the fretboard without touching the
-  // selected key, so the user can click through all 7 chords in sequence.
-  // Defaults to Position 1 — a single compact voicing — rather than every
-  // occurrence of the chord across the whole neck, so consecutive chords in
-  // the list are easy to tell apart at a glance.
+  // Shows one diatonic chord on the fretboard without touching the selected
+  // key, so the player can click through all 7 chords in sequence and see a
+  // real, playable grip for each.
   selectDiatonicChord: (chord) =>
     set((state) => {
-      const query: FretboardQuery = {
+      const overrides = {
         root: chord.root,
         type: chord.chordType,
-        mode: 'chord',
-        fretCount: state.fretCount,
+        mode: 'chord' as DisplayMode,
+        selectedShapeIndex: 0,
       }
-      return {
-        root: chord.root,
-        type: chord.chordType,
-        mode: 'chord',
-        selectedPositionIndex: 1,
-        ...computeDisplay(query, 1, state.tuning, state.chordShowAllNotes),
-      }
+      return { ...overrides, ...refresh(state, overrides) }
     }),
 
   setSelectedPosition: (selectedPositionIndex) =>
-    set((state) => {
-      const query: FretboardQuery = {
-        root: state.root,
-        type: state.type,
-        mode: state.mode,
-        fretCount: state.fretCount,
-      }
-      return {
-        selectedPositionIndex,
-        ...computeDisplay(query, selectedPositionIndex, state.tuning, state.chordShowAllNotes),
-      }
-    }),
+    set((state) => ({ selectedPositionIndex, ...refresh(state, { selectedPositionIndex }) })),
 
-  setChordShowAllNotes: (chordShowAllNotes) =>
-    set((state) => {
-      const query: FretboardQuery = {
-        root: state.root,
-        type: state.type,
-        mode: state.mode,
-        fretCount: state.fretCount,
-      }
-      return {
-        chordShowAllNotes,
-        ...computeDisplay(query, state.selectedPositionIndex, state.tuning, chordShowAllNotes),
-      }
-    }),
+  setSelectedShape: (selectedShapeIndex) =>
+    set((state) => ({ selectedShapeIndex, ...refresh(state, { selectedShapeIndex }) })),
 
   // Switching instrument changes the tuning (and string count) under the
   // current query. Fret count resets to the new instrument's sensible
-  // default and the position resets to the mode's default, since positions
-  // are computed per-tuning and don't carry over between instruments.
+  // default, and both the scale position and the chord shape reset, since
+  // neither carries over to a different tuning.
   setInstrument: (instrument) =>
     set((state) => {
       storeInstrument(instrument)
       const config = INSTRUMENTS[instrument]
-      const query: FretboardQuery = {
-        root: state.root,
-        type: state.type,
-        mode: state.mode,
-        fretCount: config.defaultFretCount,
-      }
-      const defaultPosition = defaultPositionForMode(state.mode)
-      return {
+      const overrides = {
         instrument,
         tuning: config.tuning,
-        selectedPositionIndex: defaultPosition,
-        ...computeDisplay(query, defaultPosition, config.tuning, state.chordShowAllNotes),
+        fretCount: config.defaultFretCount,
+        selectedPositionIndex: null,
+        selectedShapeIndex: 0,
       }
+      return { ...overrides, ...refresh(state, overrides) }
     }),
 
   setLanguage: (language) => {

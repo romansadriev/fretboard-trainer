@@ -5,7 +5,7 @@ import { TRANSLATIONS } from '../../i18n/strings'
 import { formatSelectionLabel } from '../../i18n/selectionLabel'
 import RootPicker from '../RootPicker'
 import TypePicker from '../TypePicker'
-import PositionSwitcher from '../PositionSwitcher'
+import ChordShapeSwitcher from '../ChordShapeSwitcher'
 import PlayBar from '../PlayBar'
 import KeyChordsPanel from '../KeyChordsPanel'
 import type { ChordType } from '../../engine/types'
@@ -29,16 +29,14 @@ type ChordSubTab = 'single' | 'byKey'
 const ChordsScreen: React.FC<ChordsScreenProps> = ({ onPlayScale, isPlayingScale }) => {
   const {
     root, type, availableRoots, availableChords, setRoot, setType,
-    scalePositions, selectedPositionIndex, setSelectedPosition,
-    chordShowAllNotes, setChordShowAllNotes,
+    chordShapes, selectedShapeIndex, setSelectedShape,
     toneNames, isAudioLoaded, language,
   } = useAppStore()
 
   const [subTab, setSubTab] = useState<ChordSubTab>('single')
   const t = TRANSLATIONS[language].chordsScreen
   const common = TRANSLATIONS[language].controlPanel
-  const selectedPosition = scalePositions.find((p) => p.index === selectedPositionIndex) ?? null
-  const chordLabel = formatSelectionLabel(common, common.modeChord, root, type, 'chord', language, selectedPosition)
+  const chordLabel = formatSelectionLabel(common, common.modeChord, root, type, 'chord', language, null)
 
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-2xl p-5 shadow-xl space-y-4">
@@ -78,30 +76,13 @@ const ChordsScreen: React.FC<ChordsScreenProps> = ({ onPlayScale, isPlayingScale
         <KeyChordsPanel disabled={isPlayingScale} />
       )}
 
-      <PositionSwitcher
-        label={common.positionLabel}
-        positions={scalePositions}
-        selectedIndex={selectedPositionIndex}
-        onSelect={setSelectedPosition}
+      <ChordShapeSwitcher
+        shapes={chordShapes}
+        selectedIndex={selectedShapeIndex}
+        onSelect={setSelectedShape}
         disabled={isPlayingScale}
-        wholeNeckButtonLabel={common.positionWholeNeckButton}
-        wholeNeckStatusLabel={common.positionWholeNeckStatus}
-        fretsStatusLabel={common.positionFretsStatus}
-        fretsTitleLabel={common.positionFretsTitle}
+        t={t}
       />
-
-      {selectedPosition && (
-        <label className="flex items-center gap-2 text-sm text-gray-300 w-fit cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={chordShowAllNotes}
-            onChange={(e) => setChordShowAllNotes(e.target.checked)}
-            disabled={isPlayingScale}
-            className="w-4 h-4 accent-sky-500 disabled:opacity-40"
-          />
-          {t.showAllNotesLabel}
-        </label>
-      )}
 
       <PlayBar
         label={chordLabel}

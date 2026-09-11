@@ -51,7 +51,14 @@ export interface UIStrings {
     keyRootLabel: string
     keyQualityLabel: string
     keyChordsHint: string
-    showAllNotesLabel: string
+    shapeLabel: string
+    shapeOpen: string
+    shapeBarre: (fret: number) => string
+    shapeAtFret: (fret: number) => string
+    shapeAllNotes: string
+    shapeAllNotesStatus: string
+    shapeHint: string
+    shapeNoneForInstrument: string
   }
 
   /** "Гаммы" screen */
@@ -121,7 +128,15 @@ const RU: UIStrings = {
     keyRootLabel: 'Тональность',
     keyQualityLabel: 'Лад',
     keyChordsHint: 'Все 7 аккордов этой тональности — кликните любой, чтобы увидеть его на грифе',
-    showAllNotesLabel: 'Показать дополнительные ноты (все варианты в этой области)',
+    shapeLabel: 'Аппликатура',
+    shapeOpen: 'Открытый',
+    shapeBarre: (fret) => `Баррэ, ${fret} лад`,
+    shapeAtFret: (fret) => `С ${fret} лада`,
+    shapeAllNotes: 'Все ноты аккорда',
+    shapeAllNotesStatus: 'все места на грифе, где есть ноты аккорда',
+    shapeHint: '× — струну не играем, цифра — каким пальцем зажимать',
+    shapeNoneForInstrument:
+      'На бас-гитаре аккорды целиком обычно не зажимают — ниже показаны все ноты аккорда на грифе, по ним играют басовую партию.',
   },
 
   scalesScreen: {
@@ -167,11 +182,15 @@ const RU: UIStrings = {
       },
       {
         heading: 'Раздел «Аккорды» → «Один аккорд»',
-        body: 'Выберите **ноту** и **тип аккорда** (мажор, минор, септаккорд…) крупными кнопками. Строка «Ноты: …» над кнопкой «▶ Играть» прямо называет, из каких нот состоит этот аккорд (например, F мажор — это F, A, C) — не нужно вычислять это самому по грифу. Блок «Позиция» ниже сужает гриф до небольшого участка (1, 2, 3…), где эти ноты расположены рядом друг с другом — по умолчанию ровно по одному ладу на струну, то есть уже готовая простая аппликатура, которую можно сразу брать пальцами.\n\nГалочка **«Показать дополнительные ноты»** под позицией открывает остальные варианты: в этом участке грифа ноты аккорда нередко встречаются на одной струне больше одного раза (например, и F, и A на одной струне), и по умолчанию видна только ближайшая к началу участка — самая простая для новичка. Включите галочку, когда захотите поискать другие варианты той же аппликатуры. «Весь гриф» показывает вообще все повторения нот аккорда по всему грифу сразу.',
+        body: 'Выберите **ноту** и **тип аккорда** (мажор, минор, септаккорд…) крупными кнопками — на грифе появится настоящая аппликатура этого аккорда, та самая, что печатают в песенниках. Строка «Ноты: …» рядом с кнопкой «▶ Играть» называет, из каких нот аккорд состоит (например, C мажор — это C, E, G).\n\nЧитается аппликатура так: **цветная точка** — прижать струну на этом ладу, **маленькая цифра** на точке — каким пальцем (1 — указательный, 2 — средний, 3 — безымянный, 4 — мизинец), **×** слева от струны — эту струну не играем совсем, **буква без цифры** у порожка — открытая струна, играем не прижимая.',
+      },
+      {
+        heading: 'Блок «Аппликатура»',
+        body: 'У каждого аккорда есть несколько способов взять его на грифе, и они перечислены кнопками: **Открытый** — у порожка, с открытыми струнами (обычно самый простой), **Баррэ, N лад** — когда указательный палец прижимает сразу все струны на N-м ладу. Все варианты одного и того же аккорда звучат одинаково — начинайте с того, что стоит первым, он самый лёгкий.\n\nПоследняя кнопка, **«Все ноты аккорда»**, переключает в режим теории: она показывает не аппликатуру, а все места на грифе, где вообще встречаются ноты этого аккорда. Играть «всё сразу» так нельзя — это карта для тех, кто уже собирает свои варианты.',
       },
       {
         heading: 'Раздел «Аккорды» → «Аккорды тональности»',
-        body: 'Выберите тональность (например «C» + Мажор) — и увидите все 7 аккордов, которые естественным образом встречаются в песнях этой тональности (I–VII). Кликните по любому — он подсветится на грифе в пределах узкого участка (см. «Позиция»), а строка «Ноты: …» назовёт его состав, поэтому соседние аккорды в списке не сливаются в кашу из нот. Удобно, если вы знаете тональность песни и хотите подобрать, какими аккордами её можно сыграть.',
+        body: 'Выберите тональность (например «C» + Мажор) — и увидите все 7 аккордов, которые естественным образом встречаются в песнях этой тональности (I–VII). Кликните по любому — на грифе появится его готовая аппликатура, а строка «Ноты: …» назовёт состав. Удобно, если вы знаете тональность песни и хотите подобрать, какими аккордами её можно сыграть.',
       },
       {
         heading: 'Раздел «Гаммы»',
@@ -188,7 +207,7 @@ const RU: UIStrings = {
       },
       {
         heading: 'Кнопка «▶ Играть»',
-        body: 'Проигрывает все ноты текущей гаммы или аккорда по очереди, от самой низкой к самой высокой, в пределах выбранной позиции. Пока звучит нота — на грифе появляется белая подсветка вокруг именно того лада, который сейчас звучит, а над грифом крупно написано, какая это нота, лад и струна. Так сразу понятно, где на реальном инструменте нужно нажимать. Пока идёт воспроизведение, выбор временно заблокирован — дождитесь окончания или просто послушайте до конца.',
+        body: 'Проигрывает по очереди, от самой низкой ноты к самой высокой, всё, что сейчас подсвечено на грифе: ноты выбранной аппликатуры аккорда или выбранной позиции гаммы. Пока звучит нота — на грифе появляется белая подсветка вокруг именно того лада, который сейчас звучит, а над грифом крупно написано, какая это нота, лад и струна. Так сразу понятно, где на реальном инструменте нужно нажимать. Пока идёт воспроизведение, выбор временно заблокирован — дождитесь окончания или просто послушайте до конца.',
       },
       {
         heading: '🧭 С чего начать, если не знаете как заниматься',
@@ -245,7 +264,15 @@ const EN: UIStrings = {
     keyRootLabel: 'Key',
     keyQualityLabel: 'Quality',
     keyChordsHint: 'All 7 chords of this key — click any one to see it on the neck',
-    showAllNotesLabel: 'Show extra notes (every option in this area)',
+    shapeLabel: 'Fingering',
+    shapeOpen: 'Open',
+    shapeBarre: (fret) => `Barre, fret ${fret}`,
+    shapeAtFret: (fret) => `From fret ${fret}`,
+    shapeAllNotes: 'All chord notes',
+    shapeAllNotesStatus: 'every place on the neck these notes occur',
+    shapeHint: '× — string not played, the digit is which finger frets it',
+    shapeNoneForInstrument:
+      "Bass players don't grip full chords — below are all the chord's notes on the neck, which is what a bass line is built from.",
   },
 
   scalesScreen: {
@@ -291,11 +318,15 @@ const EN: UIStrings = {
       },
       {
         heading: '"Chords" → "Single chord"',
-        body: 'Pick a **note** and a **chord type** (major, minor, seventh…) with big buttons. The "Notes: …" line above "▶ Play" spells out exactly which notes make up this chord (e.g. F major is F, A, C) — no need to work it out yourself from the neck. The **Position** block below narrows the neck to a small stretch where those notes cluster together (1, 2, 3…) — by default exactly one fret per string, a simple ready-to-play shape.\n\nThe **"Show extra notes"** checkbox under the position reveals the rest: within that stretch, a chord\'s notes often recur more than once on the same string (say, both F and A), and by default only the one closest to the start of the stretch is shown — the simplest option for a beginner. Turn the checkbox on to explore the other options. "Whole neck" shows every occurrence of the chord\'s notes across the entire neck at once.',
+        body: 'Pick a **note** and a **chord type** (major, minor, seventh…) with big buttons — the neck shows a real fingering for that chord, the one a chord book prints. The "Notes: …" line next to "▶ Play" names what the chord is built from (C major is C, E, G).\n\nHow to read it: a **colored dot** means press that string at that fret, the **small digit** on the dot is which finger (1 index, 2 middle, 3 ring, 4 pinky), an **×** to the left of a string means don\'t play that string at all, and a **letter at the nut with no digit** is an open string — played without pressing anything.',
+      },
+      {
+        heading: 'The "Fingering" block',
+        body: 'Most chords can be held in several places on the neck, and each way gets its own button: **Open** — near the nut, using open strings (usually the easiest), **Barre, fret N** — the index finger presses every string at fret N. All of them sound like the same chord, so start with the first one, which is the easiest.\n\nThe last button, **"All chord notes"**, switches to a theory view: instead of a fingering it shows every place on the neck where the chord\'s notes occur. That isn\'t something to grab all at once — it\'s a map for working out your own voicings later.',
       },
       {
         heading: '"Chords" → "Chords of a key"',
-        body: 'Pick a key (e.g. "C" + Major) and see all 7 chords that naturally occur in songs written in that key (I–VII). Click any one and it highlights on the neck within a narrow stretch (see "Position"), with the "Notes: …" line naming what it\'s built from, so consecutive chords in the list don\'t blur into a mess of notes. Handy when you know a song\'s key and want to work out which chords fit it.',
+        body: 'Pick a key (e.g. "C" + Major) and see all 7 chords that naturally occur in songs written in that key (I–VII). Click any one and the neck shows a ready fingering for it, with the "Notes: …" line naming what it\'s built from. Handy when you know a song\'s key and want to work out which chords fit it.',
       },
       {
         heading: '"Scales" screen',
@@ -312,7 +343,7 @@ const EN: UIStrings = {
       },
       {
         heading: 'The "▶ Play" button',
-        body: 'Plays every note of the current scale or chord in order, lowest to highest, within the selected position. While a note sounds, a white glow appears around the exact fret making that sound, and a large caption above the neck shows the note, fret and string. That makes it immediately clear where to press on a real instrument. While playback runs, selection is temporarily locked — wait for it to finish, or just listen through.',
+        body: 'Plays whatever is currently lit up on the neck — the notes of the selected chord fingering, or of the selected scale position — in order, lowest to highest. While a note sounds, a white glow appears around the exact fret making that sound, and a large caption above the neck shows the note, fret and string. That makes it immediately clear where to press on a real instrument. While playback runs, selection is temporarily locked — wait for it to finish, or just listen through.',
       },
       {
         heading: '🧭 Where to start if you have no idea',

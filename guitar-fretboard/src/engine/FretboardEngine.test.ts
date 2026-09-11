@@ -22,7 +22,6 @@ import {
   getSelectionLabel,
 } from './FretboardEngine'
 import { BASS_TUNING, INSTRUMENTS, STANDARD_TUNING, UKULELE_TUNING } from './types'
-import type { FretboardQuery } from './types'
 
 // ---------------------------------------------------------------------------
 // Note calculation tests
@@ -555,49 +554,8 @@ describe('getScalePositions', () => {
     }
   })
 
-  // -------------------------------------------------------------------------
-  // Positions also work in chord mode (used as a compact "voicing" narrower)
-  // -------------------------------------------------------------------------
-
-  it('works for chords too: a major triad (3 tones/octave) produces 3 positions', () => {
-    const positions = getScalePositions({ root: 'C', type: 'major', mode: 'chord' })
-    expect(positions).toHaveLength(3)
-    expect(positions[0]!.index).toBe(1)
-  })
-
-  it("a chord's Position 1 anchors to wherever the root is closest to the nut, not always the low string", () => {
-    // On standard tuning, C only reaches the low E string at fret 8 — but it's
-    // on the B string at fret 1. Position 1 should start near the nut (via the
-    // B string), not at fret 8, even though the low string is scanned for scales.
-    const positions = getScalePositions({ root: 'C', type: 'major', mode: 'chord' })
-    expect(positions[0]!.startFret).toBeLessThanOrEqual(3)
-  })
-
-  it('works for a 4-note chord: dominant seventh produces 4 positions', () => {
-    const positions = getScalePositions({ root: 'G', type: 'dominant seventh', mode: 'chord' })
-    expect(positions).toHaveLength(4)
-  })
-
-  it("a chord's Position 1 narrows the whole-neck chord view down to a compact window", () => {
-    const query: FretboardQuery = { root: 'C', type: 'major', mode: 'chord', fretCount: 15 }
-    const wholeNeck = computeFretboard(query)
-    const wholeNeckActiveCount = wholeNeck.reduce(
-      (sum, s) => sum + s.frets.filter((f) => f.isActive).length,
-      0,
-    )
-
-    const positions = getScalePositions(query)
-    const filtered = applyPositionFilter(computeFretboard({ ...query, fretCount: 24 }), positions[0]!)
-    const position1ActiveCount = filtered.reduce(
-      (sum, s) => sum + s.frets.filter((f) => f.isActive).length,
-      0,
-    )
-
-    expect(position1ActiveCount).toBeGreaterThan(0)
-    expect(position1ActiveCount).toBeLessThan(wholeNeckActiveCount)
-    // The position window itself should be a compact hand span, not the whole neck
-    expect(positions[0]!.endFret - positions[0]!.startFret).toBeLessThanOrEqual(5)
-  })
+  // Chords deliberately don't use positions — they use the real fingerings
+  // from getChordShapes(), verified in chordShapes.test.ts.
 })
 
 describe('applyPositionFilter', () => {

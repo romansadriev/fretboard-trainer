@@ -18,7 +18,7 @@ interface GuitarStringProps {
  * The string line runs through the center, fret dots sit on top.
  */
 const GuitarString: React.FC<GuitarStringProps> = memo(({ data, onPlayNote, playingFretIndex }) => {
-  const { frets, stringIndex } = data
+  const { frets, stringIndex, isMuted } = data
 
   // String thickness increases from high strings (index 5) to low strings (index 0)
   // String index 0 = lowest (thickest), index 5 = highest (thinnest)
@@ -31,14 +31,23 @@ const GuitarString: React.FC<GuitarStringProps> = memo(({ data, onPlayNote, play
   const frettedFrets = frets.slice(1)
 
   return (
-    <div className="relative flex items-center w-full h-12 group">
+    <div className={`relative flex items-center w-full h-12 group ${isMuted ? 'opacity-45' : ''}`}>
       {/* Open string section (left of nut) */}
       <div className="relative flex items-center w-10 flex-shrink-0 h-full">
         {/* String line segment before nut */}
         <div className={`absolute left-0 right-0 ${stringThickness} bg-gray-400 top-1/2 -translate-y-1/2`} />
-        {/* Open note dot */}
+        {/* Open note dot — or an "×" when the current chord shape skips this string */}
         <div className="relative z-10 w-full flex items-center justify-center">
-          <Fret data={openFret} isOpenString isPlaying={playingFretIndex === 0} onPlay={onPlayNote} />
+          {isMuted ? (
+            <span
+              className="w-7 h-7 flex items-center justify-center text-lg font-bold text-gray-400 select-none"
+              title={data.openNote}
+            >
+              ×
+            </span>
+          ) : (
+            <Fret data={openFret} isOpenString isPlaying={playingFretIndex === 0} onPlay={onPlayNote} />
+          )}
         </div>
       </div>
 

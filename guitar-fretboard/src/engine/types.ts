@@ -23,6 +23,8 @@ export interface FretData {
   isActive: boolean
   /** Whether this note is the root of the scale/chord */
   isRoot: boolean
+  /** Which finger frets this note in the current chord shape (1 = index … 4 = pinky) */
+  finger?: number | null
 }
 
 /** Represents one guitar string */
@@ -33,7 +35,29 @@ export interface StringData {
   openNote: NoteName
   /** Array of fret data for this string */
   frets: FretData[]
+  /** True when the current chord shape does not play this string (marked "×") */
+  isMuted?: boolean
 }
+
+/**
+ * One real, playable chord fingering — the kind printed in a chord book.
+ * Built from the curated shape tables in ./chordShapes.ts rather than derived
+ * from chord tones, because a cluster of correct notes is not the same thing
+ * as a shape a hand can actually hold.
+ */
+export interface ChordShape {
+  /** Fret per string, low→high. null = string not played, 0 = open string */
+  frets: (number | null)[]
+  /** Fretting finger per string (1 = index … 4 = pinky), null = open or muted */
+  fingers: (number | null)[]
+  /** Lowest fretted fret of the shape (0 when it uses only open strings) */
+  baseFret: number
+  /** How to describe the shape to the player */
+  kind: ChordShapeKind
+}
+
+/** 'open' — uses open strings near the nut; 'barre' — one finger bars a fret */
+export type ChordShapeKind = 'open' | 'barre' | 'movable'
 
 /** Full fretboard data matrix */
 export type FretboardMatrix = StringData[]

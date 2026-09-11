@@ -24,7 +24,7 @@ interface FretProps {
  *    exact note is the one currently sounding during "▶ Играть" playback
  */
 const Fret: React.FC<FretProps> = memo(({ data, isOpenString = false, isPlaying = false, onPlay }) => {
-  const { noteName, pitchClass, isActive, isRoot } = data
+  const { noteName, pitchClass, isActive, isRoot, finger } = data
 
   const handleClick = () => {
     onPlay(noteName)
@@ -75,6 +75,15 @@ const Fret: React.FC<FretProps> = memo(({ data, isOpenString = false, isPlaying 
         title={noteName}
       >
         {pitchClass}
+        {/* Which finger frets this note in the current chord shape */}
+        {isActive && finger != null && (
+          <span
+            className="absolute -bottom-1.5 -right-1.5 w-4 h-4 rounded-full bg-gray-950 text-white
+              text-[10px] font-bold flex items-center justify-center border border-gray-500 shadow"
+          >
+            {finger}
+          </span>
+        )}
       </div>
     </div>
   )

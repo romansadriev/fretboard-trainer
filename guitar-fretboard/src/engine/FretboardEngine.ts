@@ -13,18 +13,21 @@
 import { Note, Scale, Chord } from '@tonaljs/tonal'
 
 import type {
+  ChordShape,
   ChordType,
   DiatonicChord,
   FretData,
   FretboardMatrix,
   FretboardQuery,
+  InstrumentId,
   KeyQuality,
   NoteName,
   PlaybackNote,
   ScalePosition,
   StringData,
 } from './types'
-import { STANDARD_TUNING } from './types'
+import { INSTRUMENTS, STANDARD_TUNING } from './types'
+import { FIXED_SHAPES, MOVABLE_SHAPES } from './chordShapes'
 
 const DEFAULT_FRET_COUNT = 15
 
@@ -325,52 +328,24 @@ export function getAllRoots(): string[] {
 const POSITION_SCAN_FRETS = 24
 
 /**
- * Finds the string on which the root note falls closest to the nut (the
- * smallest fret index where an active, root-pitch-class note occurs).
- */
-function findClosestRootString(matrix: FretboardMatrix): StringData | undefined {
-  let best: StringData | undefined
-  let bestFret = Infinity
-  for (const string of matrix) {
-    const fret = string.frets.find((f) => f.isActive && f.isRoot)?.fretIndex
-    if (fret !== undefined && fret < bestFret) {
-      bestFret = fret
-      best = string
-    }
-  }
-  return best
-}
-
-/**
- * Computes the canonical "positions" (boxes) for a scale or chord — the
- * compact, hand-span-sized fingering patterns guitarists traditionally learn
- * one at a time (e.g. the 5 minor-pentatonic boxes), generalized to work for
- * any scale/chord type and root. For a chord this doubles as a "voicing
- * finder": instead of every occurrence of the chord's notes lit up across
- * the whole neck at once (hard to read as "one shape to play"), each
- * position is one compact group of those notes near each other.
+ * Computes the canonical scale "positions" (boxes) — the compact,
+ * hand-span-sized fingering patterns guitarists traditionally learn one at a
+ * time, e.g. the 5 minor-pentatonic boxes, generalized to any scale and root.
  *
- * Construction: on one reference string, find every active-note fret
- * starting from the root. Position N spans from the N-th tone to the
- * (N+1)-th (inclusive) — applying that same absolute fret window to every
- * string yields the traditional box shape.
+ * Construction: on the low string, find every active-note fret starting from
+ * the root. Position N spans from the N-th tone to the (N+1)-th (inclusive)
+ * — applying that same absolute fret window to every string yields the
+ * traditional box shape. This is verified against the textbook
+ * A-minor-pentatonic "Position 1" (frets 5–8).
  *
- * Which string is the reference depends on mode:
- *  - Scales always use the low string (string index 0) — that's the actual
- *    textbook convention (e.g. "A minor pentatonic Position 1" = frets 5–8,
- *    anchored on the low E).
- *  - Chords use whichever string puts the root closest to the nut. Anchoring
- *    a chord to the low string regardless of the root would put Position 1
- *    far up the neck for roots that only occur late on that string (e.g. C
- *    major on standard guitar tuning: C isn't on the low E until fret 8,
- *    even though it's on the B string at fret 1) — the opposite of what
- *    "Position 1" should mean.
+ * Scales only: chords use real fingerings from `getChordShapes()` instead.
+ * Boxes work for scales because a scale box is genuinely "every scale note
+ * in this fret window" — something a player walks through one note at a
+ * time. A chord is the opposite: one fret per string, held at once, with
+ * some strings muted, so the same window logic produced unplayable grips.
  *
  * The number of positions equals the number of distinct notes per octave
- * (5 for pentatonic scales, 6 for blues, 7 for major/minor/modes, 3-4 for
- * most chords) — this count is the same regardless of which string is used
- * as the reference, since every pitch class recurs exactly once per 12
- * frets on any single string.
+ * (5 for pentatonic scales, 6 for blues, 7 for major/minor/modes).
  *
  * @example
  * getScalePositions({ root: 'A', type: 'minor pentatonic', mode: 'scale' })
@@ -381,10 +356,10 @@ export function getScalePositions(
   tuning: NoteName[] = STANDARD_TUNING,
 ): ScalePosition[] {
   const matrix = computeFretboard({ ...query, fretCount: POSITION_SCAN_FRETS }, tuning)
-  const referenceString = query.mode === 'chord' ? findClosestRootString(matrix) : matrix[0]
+  const lowString = matrix[0]
 
-  const rootFret = referenceString?.frets.find((f) => f.isActive && f.isRoot)?.fretIndex
-  const activeFrets = referenceString?.frets.filter((f) => f.isActive).map((f) => f.fretIndex) ?? []
+  const rootFret = lowString?.frets.find((f) => f.isActive && f.isRoot)?.fretIndex
+  const activeFrets = lowString?.frets.filter((f) => f.isActive).map((f) => f.fretIndex) ?? []
   if (rootFret === undefined || activeFrets.length === 0) return []
 
   const startIdx = activeFrets.indexOf(rootFret)
@@ -408,30 +383,98 @@ export function getScalePositions(
   return positions
 }
 
+/** Chord shapes are never generated above this fret — they'd run off the neck. */
+const MAX_SHAPE_BASE_FRET = 12
+
 /**
- * For chord display: keeps only the occurrence of each string's chord tones
- * that sits closest to the nut (the first active fret found scanning low to
- * high), clearing any later duplicate on that same string.
+ * Returns the real, playable fingerings for a chord on a given instrument,
+ * easiest first (open shapes near the nut, then barre shapes up the neck).
  *
- * Within one position window, a chord's few notes often recur more than
- * once per string (e.g. F major's F and A both fall within frets 1-5 on the
- * high E string) — highlighting all of them isn't a single fingerable shape,
- * just every spot those notes exist. This turns that into exactly one fret
- * per string: a "primary" chord shape a beginner can actually place fingers
- * on. Intentionally not used for scales — scale boxes legitimately use more
- * than one fret per string.
+ * The shapes come from the curated tables in ./chordShapes.ts, not from the
+ * chord's notes: a beginner asking for "C major" needs the grip everyone
+ * means by that (x-3-2-0-1-0), not an arbitrary selection of frets that
+ * happen to carry C, E and G. Movable shapes are transposed here to put
+ * their root on the requested pitch class; identical results are collapsed,
+ * so an open chord listed in both tables appears once.
+ *
+ * Bass returns an empty list on purpose — bassists play chord tones, not grips.
+ *
+ * @example
+ * getChordShapes('C', 'major', 'guitar')
+ * // → open C (frets 1-3), A-shape barre at 3, E-shape barre at 8
  */
-export function reduceChordToOneNotePerString(matrix: FretboardMatrix): FretboardMatrix {
-  return matrix.map((string) => {
-    let kept = false
+export function getChordShapes(
+  root: string,
+  chordType: ChordType,
+  instrument: InstrumentId,
+): ChordShape[] {
+  const rootChroma = getChroma(root)
+  if (rootChroma === null) return []
+
+  const tuning = INSTRUMENTS[instrument].tuning
+  const shapes: ChordShape[] = []
+
+  const fixed = FIXED_SHAPES[instrument][chordType]?.[root]
+  if (fixed) shapes.push(toChordShape(fixed.frets, fixed.fingers, false))
+
+  for (const template of MOVABLE_SHAPES[instrument][chordType] ?? []) {
+    const openNote = tuning[template.rootString]
+    const openChroma = openNote === undefined ? null : getChroma(Note.pitchClass(openNote))
+    if (openChroma === null) continue
+
+    // Slide the shape up until its root lands on the requested pitch class
+    const baseFret = (((rootChroma - openChroma - template.rootOffset) % 12) + 12) % 12
+    if (baseFret > MAX_SHAPE_BASE_FRET) continue
+
+    const frets = template.offsets.map((offset) => (offset === null ? null : offset + baseFret))
+    shapes.push(toChordShape(frets, template.fingers, template.barre))
+  }
+
+  const unique = new Map<string, ChordShape>()
+  for (const shape of shapes) {
+    const key = shape.frets.join(',')
+    if (!unique.has(key)) unique.set(key, shape)
+  }
+
+  return Array.from(unique.values()).sort((a, b) => a.baseFret - b.baseFret)
+}
+
+/** Packages a concrete fret list into a ChordShape, deriving baseFret/kind. */
+function toChordShape(
+  frets: (number | null)[],
+  fingers: (number | null)[],
+  barre: boolean,
+): ChordShape {
+  const frettedFrets = frets.filter((f): f is number => f !== null && f > 0)
+  const baseFret = frettedFrets.length > 0 ? Math.min(...frettedFrets) : 0
+  const hasOpenString = frets.some((f) => f === 0)
+
+  return {
+    frets,
+    // An open string is played with no finger at all, whatever the template says
+    fingers: frets.map((fret, i) => (fret === null || fret === 0 ? null : fingers[i] ?? null)),
+    baseFret,
+    kind: hasOpenString ? 'open' : barre ? 'barre' : 'movable',
+  }
+}
+
+/**
+ * Restricts a fretboard matrix to a single chord fingering: only the shape's
+ * own frets stay active, every string it doesn't play is flagged `isMuted`
+ * (drawn as "×"), and each note carries the finger that frets it.
+ */
+export function applyChordShape(matrix: FretboardMatrix, shape: ChordShape): FretboardMatrix {
+  return matrix.map((string, stringIndex) => {
+    const shapeFret = shape.frets[stringIndex] ?? null
+
     return {
       ...string,
-      frets: string.frets.map((fret) => {
-        if (!fret.isActive) return fret
-        if (kept) return { ...fret, isActive: false, isRoot: false }
-        kept = true
-        return fret
-      }),
+      isMuted: shapeFret === null,
+      frets: string.frets.map((fret) =>
+        fret.fretIndex === shapeFret
+          ? { ...fret, isActive: true, finger: shape.fingers[stringIndex] ?? null }
+          : { ...fret, isActive: false, isRoot: false, finger: null },
+      ),
     }
   })
 }
