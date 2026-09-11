@@ -30,7 +30,8 @@ const ChordsScreen: React.FC<ChordsScreenProps> = ({ onPlayScale, isPlayingScale
   const {
     root, type, availableRoots, availableChords, setRoot, setType,
     scalePositions, selectedPositionIndex, setSelectedPosition,
-    isAudioLoaded, language,
+    chordShowAllNotes, setChordShowAllNotes,
+    toneNames, isAudioLoaded, language,
   } = useAppStore()
 
   const [subTab, setSubTab] = useState<ChordSubTab>('single')
@@ -89,8 +90,22 @@ const ChordsScreen: React.FC<ChordsScreenProps> = ({ onPlayScale, isPlayingScale
         fretsTitleLabel={common.positionFretsTitle}
       />
 
+      {selectedPosition && (
+        <label className="flex items-center gap-2 text-sm text-gray-300 w-fit cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={chordShowAllNotes}
+            onChange={(e) => setChordShowAllNotes(e.target.checked)}
+            disabled={isPlayingScale}
+            className="w-4 h-4 accent-sky-500 disabled:opacity-40"
+          />
+          {t.showAllNotesLabel}
+        </label>
+      )}
+
       <PlayBar
         label={chordLabel}
+        notesLabel={common.notesLabel(toneNames)}
         onPlay={onPlayScale}
         isPlaying={isPlayingScale}
         disabled={isPlayingScale || !isAudioLoaded}

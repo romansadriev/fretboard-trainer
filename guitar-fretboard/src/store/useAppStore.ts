@@ -24,6 +24,8 @@ import {
   getOrderedActiveNotes,
   getScalePositions,
   getSelectionLabel,
+  getToneNames,
+  reduceChordToOneNotePerString,
 } from '../engine/FretboardEngine'
 import type {
   DiatonicChord,
@@ -62,11 +64,20 @@ interface AppState {
   selectionLabel: string
   /** Active notes of the current scale/chord, deduped and sorted ascending — used for playback */
   orderedActiveNotes: PlaybackNote[]
+  /** Notes the current scale/chord is built from, root first, e.g. ["F", "A", "C"] */
+  toneNames: string[]
 
   // ── Canonical positions ("boxes" for scales, compact voicings for chords) ───
   scalePositions: ScalePosition[]
   /** 1-based position number, or null for the whole-neck view */
   selectedPositionIndex: number | null
+  /**
+   * Chord mode only: when false (default), a selected position shows just
+   * one fret per string — a single "primary" shape a beginner can place
+   * fingers on. When true, reveals every occurrence of the chord's notes
+   * within that position, for players who want to explore alternatives.
+   */
+  chordShowAllNotes: boolean
 
   // ── Diatonic chords (all 7 chords of a key, independent of the main query) ──
   keyRoot: string
@@ -88,6 +99,7 @@ interface AppState {
   setKeyQuality: (quality: KeyQuality) => void
   selectDiatonicChord: (chord: DiatonicChord) => void
   setSelectedPosition: (index: number | null) => void
+  setChordShowAllNotes: (value: boolean) => void
   setInstrument: (instrument: InstrumentId) => void
   setLanguage: (language: Language) => void
 
@@ -126,11 +138,13 @@ function computeDisplay(
   query: FretboardQuery,
   selectedPositionIndex: number | null,
   tuning: NoteName[],
+  chordShowAllNotes: boolean = false,
 ): {
   fretCount: number
   matrix: FretboardMatrix
   selectionLabel: string
   orderedActiveNotes: PlaybackNote[]
+  toneNames: string[]
   scalePositions: ScalePosition[]
 } {
   const scalePositions = getScalePositions(query, tuning)
@@ -142,13 +156,17 @@ function computeDisplay(
     : baseFretCount
 
   const rawMatrix = computeFretboard({ ...query, fretCount }, tuning)
-  const matrix = applyPositionFilter(rawMatrix, selectedPosition)
+  let matrix = applyPositionFilter(rawMatrix, selectedPosition)
+  if (query.mode === 'chord' && selectedPosition && !chordShowAllNotes) {
+    matrix = reduceChordToOneNotePerString(matrix)
+  }
 
   return {
     fretCount,
     matrix,
     selectionLabel: getSelectionLabel(query),
     orderedActiveNotes: getOrderedActiveNotes(matrix),
+    toneNames: getToneNames(query),
     scalePositions,
   }
 }
@@ -179,6 +197,7 @@ export const useAppStore = create<AppState>((set) => ({
   mode: initialQueryForInstrument.mode,
 
   selectedPositionIndex: defaultPositionForMode(initialQueryForInstrument.mode),
+  chordShowAllNotes: false,
   ...computeDisplay(
     initialQueryForInstrument,
     defaultPositionForMode(initialQueryForInstrument.mode),
@@ -206,7 +225,10 @@ export const useAppStore = create<AppState>((set) => ({
         mode: state.mode,
         fretCount: state.fretCount,
       }
-      return { root, ...computeDisplay(query, state.selectedPositionIndex, state.tuning) }
+      return {
+        root,
+        ...computeDisplay(query, state.selectedPositionIndex, state.tuning, state.chordShowAllNotes),
+      }
     }),
 
   setType: (type) =>
@@ -217,7 +239,10 @@ export const useAppStore = create<AppState>((set) => ({
         mode: state.mode,
         fretCount: state.fretCount,
       }
-      return { type, ...computeDisplay(query, state.selectedPositionIndex, state.tuning) }
+      return {
+        type,
+        ...computeDisplay(query, state.selectedPositionIndex, state.tuning, state.chordShowAllNotes),
+      }
     }),
 
   setMode: (mode) =>
@@ -247,7 +272,7 @@ export const useAppStore = create<AppState>((set) => ({
         mode,
         type: newType,
         selectedPositionIndex: defaultPosition,
-        ...computeDisplay(query, defaultPosition, state.tuning),
+        ...computeDisplay(query, defaultPosition, state.tuning, state.chordShowAllNotes),
       }
     }),
 
@@ -259,7 +284,7 @@ export const useAppStore = create<AppState>((set) => ({
         mode: state.mode,
         fretCount,
       }
-      return computeDisplay(query, state.selectedPositionIndex, state.tuning)
+      return computeDisplay(query, state.selectedPositionIndex, state.tuning, state.chordShowAllNotes)
     }),
 
   setVolume: (volume) => set({ volume }),
@@ -296,7 +321,7 @@ export const useAppStore = create<AppState>((set) => ({
         type: chord.chordType,
         mode: 'chord',
         selectedPositionIndex: 1,
-        ...computeDisplay(query, 1, state.tuning),
+        ...computeDisplay(query, 1, state.tuning, state.chordShowAllNotes),
       }
     }),
 
@@ -310,7 +335,21 @@ export const useAppStore = create<AppState>((set) => ({
       }
       return {
         selectedPositionIndex,
-        ...computeDisplay(query, selectedPositionIndex, state.tuning),
+        ...computeDisplay(query, selectedPositionIndex, state.tuning, state.chordShowAllNotes),
+      }
+    }),
+
+  setChordShowAllNotes: (chordShowAllNotes) =>
+    set((state) => {
+      const query: FretboardQuery = {
+        root: state.root,
+        type: state.type,
+        mode: state.mode,
+        fretCount: state.fretCount,
+      }
+      return {
+        chordShowAllNotes,
+        ...computeDisplay(query, state.selectedPositionIndex, state.tuning, chordShowAllNotes),
       }
     }),
 
@@ -333,7 +372,7 @@ export const useAppStore = create<AppState>((set) => ({
         instrument,
         tuning: config.tuning,
         selectedPositionIndex: defaultPosition,
-        ...computeDisplay(query, defaultPosition, config.tuning),
+        ...computeDisplay(query, defaultPosition, config.tuning, state.chordShowAllNotes),
       }
     }),
 

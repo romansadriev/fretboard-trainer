@@ -565,6 +565,14 @@ describe('getScalePositions', () => {
     expect(positions[0]!.index).toBe(1)
   })
 
+  it("a chord's Position 1 anchors to wherever the root is closest to the nut, not always the low string", () => {
+    // On standard tuning, C only reaches the low E string at fret 8 — but it's
+    // on the B string at fret 1. Position 1 should start near the nut (via the
+    // B string), not at fret 8, even though the low string is scanned for scales.
+    const positions = getScalePositions({ root: 'C', type: 'major', mode: 'chord' })
+    expect(positions[0]!.startFret).toBeLessThanOrEqual(3)
+  })
+
   it('works for a 4-note chord: dominant seventh produces 4 positions', () => {
     const positions = getScalePositions({ root: 'G', type: 'dominant seventh', mode: 'chord' })
     expect(positions).toHaveLength(4)

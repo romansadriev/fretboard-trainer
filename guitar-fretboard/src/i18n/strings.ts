@@ -32,6 +32,7 @@ export interface UIStrings {
     playing: string
     selectionLabel: (modeLabel: string, root: string, typeLabel: string) => string
     selectionPositionSuffix: (index: number) => string
+    notesLabel: (notes: string[]) => string
     modeScale: string
     modeChord: string
     positionLabel: string
@@ -50,6 +51,7 @@ export interface UIStrings {
     keyRootLabel: string
     keyQualityLabel: string
     keyChordsHint: string
+    showAllNotesLabel: string
   }
 
   /** "Гаммы" screen */
@@ -101,6 +103,7 @@ const RU: UIStrings = {
     playing: '⏸ Играет…',
     selectionLabel: (modeLabel, root, typeLabel) => `${modeLabel}: ${root} ${typeLabel.toLowerCase()}`,
     selectionPositionSuffix: (index) => ` — позиция ${index}`,
+    notesLabel: (notes) => `Ноты: ${notes.join(', ')}`,
     modeScale: 'Гамма',
     modeChord: 'Аккорд',
     positionLabel: 'Позиция',
@@ -118,6 +121,7 @@ const RU: UIStrings = {
     keyRootLabel: 'Тональность',
     keyQualityLabel: 'Лад',
     keyChordsHint: 'Все 7 аккордов этой тональности — кликните любой, чтобы увидеть его на грифе',
+    showAllNotesLabel: 'Показать дополнительные ноты (все варианты в этой области)',
   },
 
   scalesScreen: {
@@ -163,15 +167,15 @@ const RU: UIStrings = {
       },
       {
         heading: 'Раздел «Аккорды» → «Один аккорд»',
-        body: 'Выберите **ноту** и **тип аккорда** (мажор, минор, септаккорд…) крупными кнопками — на грифе сразу появится этот аккорд, одной компактной аппликатурой. Блок «Позиция» ниже переключает варианты той же аппликатуры в разных местах грифа (1, 2, 3…), а «Весь гриф» показывает все ноты аккорда сразу по всему грифу.',
+        body: 'Выберите **ноту** и **тип аккорда** (мажор, минор, септаккорд…) крупными кнопками. Строка «Ноты: …» над кнопкой «▶ Играть» прямо называет, из каких нот состоит этот аккорд (например, F мажор — это F, A, C) — не нужно вычислять это самому по грифу. Блок «Позиция» ниже сужает гриф до небольшого участка (1, 2, 3…), где эти ноты расположены рядом друг с другом — по умолчанию ровно по одному ладу на струну, то есть уже готовая простая аппликатура, которую можно сразу брать пальцами.\n\nГалочка **«Показать дополнительные ноты»** под позицией открывает остальные варианты: в этом участке грифа ноты аккорда нередко встречаются на одной струне больше одного раза (например, и F, и A на одной струне), и по умолчанию видна только ближайшая к началу участка — самая простая для новичка. Включите галочку, когда захотите поискать другие варианты той же аппликатуры. «Весь гриф» показывает вообще все повторения нот аккорда по всему грифу сразу.',
       },
       {
         heading: 'Раздел «Аккорды» → «Аккорды тональности»',
-        body: 'Выберите тональность (например «C» + Мажор) — и увидите все 7 аккордов, которые естественным образом встречаются в песнях этой тональности (I–VII). Кликните по любому — он подсветится на грифе одной компактной аппликатурой, поэтому соседние аккорды в списке не сливаются в кашу из нот. Удобно, если вы знаете тональность песни и хотите подобрать, какими аккордами её можно сыграть.',
+        body: 'Выберите тональность (например «C» + Мажор) — и увидите все 7 аккордов, которые естественным образом встречаются в песнях этой тональности (I–VII). Кликните по любому — он подсветится на грифе в пределах узкого участка (см. «Позиция»), а строка «Ноты: …» назовёт его состав, поэтому соседние аккорды в списке не сливаются в кашу из нот. Удобно, если вы знаете тональность песни и хотите подобрать, какими аккордами её можно сыграть.',
       },
       {
         heading: 'Раздел «Гаммы»',
-        body: 'Выберите **тонику** и **гамму** (мажор, минор, пентатоника, блюз и т.д.). По умолчанию гамма показана сразу по всему грифу — удобно для обзора. Блок «Позиция» сужает её до одной из канонических «коробок» (боксов) на 3-4 лада — так гамму разучивают на практике, не двигая руку: 5 позиций для пентатоники и блюза, 7 — для остальных гамм.',
+        body: 'Выберите **тонику** и **гамму** (мажор, минор, пентатоника, блюз и т.д.) — строка «Ноты: …» назовёт все ноты гаммы по порядку. По умолчанию гамма показана сразу по всему грифу — удобно для обзора. Блок «Позиция» сужает её до одной из канонических «коробок» (боксов) на 3-4 лада — так гамму разучивают на практике, не двигая руку: 5 позиций для пентатоники и блюза, 7 — для остальных гамм.',
       },
       {
         heading: 'Цвета на грифе',
@@ -223,6 +227,7 @@ const EN: UIStrings = {
     playing: '⏸ Playing…',
     selectionLabel: (modeLabel, root, typeLabel) => `${modeLabel}: ${root} ${typeLabel.toLowerCase()}`,
     selectionPositionSuffix: (index) => ` — position ${index}`,
+    notesLabel: (notes) => `Notes: ${notes.join(', ')}`,
     modeScale: 'Scale',
     modeChord: 'Chord',
     positionLabel: 'Position',
@@ -240,6 +245,7 @@ const EN: UIStrings = {
     keyRootLabel: 'Key',
     keyQualityLabel: 'Quality',
     keyChordsHint: 'All 7 chords of this key — click any one to see it on the neck',
+    showAllNotesLabel: 'Show extra notes (every option in this area)',
   },
 
   scalesScreen: {
@@ -285,15 +291,15 @@ const EN: UIStrings = {
       },
       {
         heading: '"Chords" → "Single chord"',
-        body: 'Pick a **note** and a **chord type** (major, minor, seventh…) with big buttons — the chord appears on the neck right away, as one compact voicing. The **Position** block below switches between voicings of the same chord in other spots on the neck (1, 2, 3…), and "Whole neck" shows every occurrence of the chord at once.',
+        body: 'Pick a **note** and a **chord type** (major, minor, seventh…) with big buttons. The "Notes: …" line above "▶ Play" spells out exactly which notes make up this chord (e.g. F major is F, A, C) — no need to work it out yourself from the neck. The **Position** block below narrows the neck to a small stretch where those notes cluster together (1, 2, 3…) — by default exactly one fret per string, a simple ready-to-play shape.\n\nThe **"Show extra notes"** checkbox under the position reveals the rest: within that stretch, a chord\'s notes often recur more than once on the same string (say, both F and A), and by default only the one closest to the start of the stretch is shown — the simplest option for a beginner. Turn the checkbox on to explore the other options. "Whole neck" shows every occurrence of the chord\'s notes across the entire neck at once.',
       },
       {
         heading: '"Chords" → "Chords of a key"',
-        body: 'Pick a key (e.g. "C" + Major) and see all 7 chords that naturally occur in songs written in that key (I–VII). Click any one and it highlights on the neck as one compact voicing, so consecutive chords in the list don\'t blur into a mess of notes. Handy when you know a song\'s key and want to work out which chords fit it.',
+        body: 'Pick a key (e.g. "C" + Major) and see all 7 chords that naturally occur in songs written in that key (I–VII). Click any one and it highlights on the neck within a narrow stretch (see "Position"), with the "Notes: …" line naming what it\'s built from, so consecutive chords in the list don\'t blur into a mess of notes. Handy when you know a song\'s key and want to work out which chords fit it.',
       },
       {
         heading: '"Scales" screen',
-        body: 'Pick a **root** and a **scale** (major, minor, pentatonic, blues, etc.). By default the scale is shown across the whole neck — good for an overview. The **Position** block narrows it to one of the canonical "boxes" spanning 3-4 frets — the way scales are actually practiced, without shifting the hand: 5 positions for pentatonic/blues, 7 for the rest.',
+        body: 'Pick a **root** and a **scale** (major, minor, pentatonic, blues, etc.) — the "Notes: …" line names every note of the scale in order. By default the scale is shown across the whole neck — good for an overview. The **Position** block narrows it to one of the canonical "boxes" spanning 3-4 frets — the way scales are actually practiced, without shifting the hand: 5 positions for pentatonic/blues, 7 for the rest.',
       },
       {
         heading: 'Colors on the fretboard',

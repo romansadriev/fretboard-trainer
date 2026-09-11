@@ -23,7 +23,7 @@ const ScalesScreen: React.FC<ScalesScreenProps> = ({ onPlayScale, isPlayingScale
   const {
     root, type, availableRoots, availableScales, setRoot, setType,
     scalePositions, selectedPositionIndex, setSelectedPosition,
-    isAudioLoaded, language,
+    toneNames, isAudioLoaded, language,
   } = useAppStore()
 
   const t = TRANSLATIONS[language].scalesScreen
@@ -57,6 +57,7 @@ const ScalesScreen: React.FC<ScalesScreenProps> = ({ onPlayScale, isPlayingScale
 
       <PlayBar
         label={scaleLabel}
+        notesLabel={common.notesLabel(toneNames)}
         onPlay={onPlayScale}
         isPlaying={isPlayingScale}
         disabled={isPlayingScale || !isAudioLoaded}
