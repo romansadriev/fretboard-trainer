@@ -163,13 +163,20 @@ export interface InstrumentConfig {
   tuning: NoteName[]
   /** Sensible default number of frets to display for this instrument */
   defaultFretCount: number
+  /**
+   * Longest neck this instrument actually has — the fret slider's maximum.
+   * Also keeps every reachable note inside the sampled range (C1–E6): a
+   * ukulele stretched to 24 frets would climb past the highest sample and
+   * fall back to the synthesized tone.
+   */
+  maxFretCount: number
 }
 
 /** Registry of all supported instruments and their tunings/defaults */
 export const INSTRUMENTS: Record<InstrumentId, InstrumentConfig> = {
-  guitar: { id: 'guitar', tuning: STANDARD_TUNING, defaultFretCount: 15 },
-  bass: { id: 'bass', tuning: BASS_TUNING, defaultFretCount: 15 },
-  ukulele: { id: 'ukulele', tuning: UKULELE_TUNING, defaultFretCount: 12 },
+  guitar: { id: 'guitar', tuning: STANDARD_TUNING, defaultFretCount: 15, maxFretCount: 24 },
+  bass: { id: 'bass', tuning: BASS_TUNING, defaultFretCount: 15, maxFretCount: 24 },
+  ukulele: { id: 'ukulele', tuning: UKULELE_TUNING, defaultFretCount: 12, maxFretCount: 18 },
 }
 
 /** Order instruments should appear in UI selectors */

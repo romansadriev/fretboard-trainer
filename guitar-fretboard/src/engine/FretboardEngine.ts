@@ -21,6 +21,7 @@ import type {
   FretboardQuery,
   InstrumentId,
   KeyQuality,
+  MidiNote,
   NoteName,
   PlaybackNote,
   ScalePosition,
@@ -32,63 +33,67 @@ import { FIXED_SHAPES, MOVABLE_SHAPES } from './chordShapes'
 const DEFAULT_FRET_COUNT = 15
 
 /**
- * Computes the note name at a given fret on a given open string.
+ * The app's single spelling for the 12 pitch classes: sharps, matching the
+ * root buttons in the UI and the sample filenames in public/sounds.
  *
- * @param openNote - Open string note name, e.g. "E2"
- * @param fretIndex - Number of semitones above the open note
- * @returns Full note name with octave, e.g. "G#2"
+ * Everything visible has to agree. tonal spells black keys as flats
+ * ("Db3"), which meant the neck labelled the note under a "C#" button as
+ * "Db" — and, worse, the audio player looked for a "Db3.wav" that doesn't
+ * exist (samples are named Cs3.wav), so every black key fell back to the
+ * synthesized tone. Naming is settled here, once.
  */
-function getNoteAtFret(openNote: NoteName, fretIndex: number): NoteName {
-  const midi = Note.midi(openNote)
-  if (midi === null) {
-    throw new Error(`Invalid note name: "${openNote}"`)
-  }
-  const resultNote = Note.fromMidi(midi + fretIndex)
-  return resultNote
+const SHARP_PITCH_CLASSES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+
+/** Pitch class of a MIDI note in the app's spelling, e.g. 61 → "C#". */
+function pitchClassOf(midi: MidiNote): string {
+  return SHARP_PITCH_CLASSES[((midi % 12) + 12) % 12]!
 }
 
+/** Note name with octave in the app's spelling, e.g. 61 → "C#4". */
+function noteNameOf(midi: MidiNote): NoteName {
+  return `${pitchClassOf(midi)}${Math.floor(midi / 12) - 1}`
+}
+
+
 /**
- * Returns the set of pitch classes (without octave) that belong to a scale.
+ * Returns the chromas (0-11) that belong to a scale.
+ *
+ * Chromas, not names: tonal spells exotic keys with double sharps ("F##" in
+ * D# major), so matching notes by name needed enharmonic juggling and could
+ * silently miss a note. A chroma is the same number no matter how it's spelled.
  *
  * @param root - Root pitch class, e.g. "C", "F#"
  * @param scaleName - Scale type name as used by tonal.js
  */
-function getScaleNotes(root: string, scaleName: string): Set<string> {
+function getScaleChromas(root: string, scaleName: string): Set<number> {
   const scale = Scale.get(`${root} ${scaleName}`)
   if (scale.empty) {
     throw new Error(`Unknown scale: "${root} ${scaleName}"`)
   }
-  // Normalize enharmonic equivalents by using MIDI pitch class
-  const pitchClasses = new Set<string>()
-  for (const note of scale.notes) {
-    const pc = Note.pitchClass(note)
-    pitchClasses.add(pc)
-    // Also add enharmonic equivalent to handle, e.g., C# / Db
-    const enharmonic = Note.enharmonic(pc)
-    if (enharmonic) pitchClasses.add(enharmonic)
-  }
-  return pitchClasses
+  return toChromaSet(scale.notes)
 }
 
 /**
- * Returns the set of pitch classes that belong to a chord.
+ * Returns the chromas (0-11) that belong to a chord.
  *
  * @param root - Root pitch class, e.g. "C", "F#"
  * @param chordName - Chord type name as used by tonal.js
  */
-function getChordNotes(root: string, chordName: string): Set<string> {
+function getChordChromas(root: string, chordName: string): Set<number> {
   const chord = Chord.get(`${root} ${chordName}`)
   if (chord.empty) {
     throw new Error(`Unknown chord: "${root} ${chordName}"`)
   }
-  const pitchClasses = new Set<string>()
-  for (const note of chord.notes) {
-    const pc = Note.pitchClass(note)
-    pitchClasses.add(pc)
-    const enharmonic = Note.enharmonic(pc)
-    if (enharmonic) pitchClasses.add(enharmonic)
+  return toChromaSet(chord.notes)
+}
+
+function toChromaSet(notes: string[]): Set<number> {
+  const chromas = new Set<number>()
+  for (const note of notes) {
+    const chroma = Note.chroma(note)
+    if (chroma !== undefined) chromas.add(chroma)
   }
-  return pitchClasses
+  return chromas
 }
 
 /**
@@ -104,35 +109,32 @@ function getChroma(pitchClass: string): number | null {
  *
  * @param stringIndex - Index of the string (0 = lowest, 5 = highest)
  * @param openNote - Open string note name
- * @param activeNotes - Set of pitch classes that are active (in scale/chord)
+ * @param activeChromas - Chromas (0-11) that are active (in scale/chord)
  * @param rootChroma - Chroma of the root note (0-11), used to mark root notes
  * @param fretCount - Total number of frets to compute
  */
 function buildStringData(
   stringIndex: number,
   openNote: NoteName,
-  activeNotes: Set<string>,
+  activeChromas: Set<number>,
   rootChroma: number,
   fretCount: number,
 ): StringData {
   const frets: FretData[] = []
+  const openMidi = Note.midi(openNote)
+  if (openMidi === null) throw new Error(`Invalid note name: "${openNote}"`)
 
   for (let fretIndex = 0; fretIndex <= fretCount; fretIndex++) {
-    const noteName = getNoteAtFret(openNote, fretIndex)
-    const pitchClass = Note.pitchClass(noteName)
-    const midi = Note.midi(noteName) ?? 0
-    const chroma = getChroma(pitchClass) ?? 0
-
-    const isActive = activeNotes.has(pitchClass)
-    const isRoot = chroma === rootChroma
+    const midi = openMidi + fretIndex
+    const chroma = ((midi % 12) + 12) % 12
 
     frets.push({
       fretIndex,
       midi,
-      noteName,
-      pitchClass,
-      isActive,
-      isRoot,
+      noteName: noteNameOf(midi),
+      pitchClass: pitchClassOf(midi),
+      isActive: activeChromas.has(chroma),
+      isRoot: chroma === rootChroma,
     })
   }
 
@@ -160,26 +162,16 @@ export function computeFretboard(
 ): FretboardMatrix {
   const { root, type, mode, fretCount = DEFAULT_FRET_COUNT } = query
 
-  // Get the set of active pitch classes
-  const activeNotes =
-    mode === 'scale'
-      ? getScaleNotes(root, type)
-      : getChordNotes(root, type)
+  const activeChromas =
+    mode === 'scale' ? getScaleChromas(root, type) : getChordChromas(root, type)
 
   // Always include the root itself (handles edge cases in some tonal scales)
-  const rootPc = Note.pitchClass(root)
-  activeNotes.add(rootPc)
-  const rootEnharmonic = Note.enharmonic(rootPc)
-  if (rootEnharmonic) activeNotes.add(rootEnharmonic)
+  const rootChroma = getChroma(Note.pitchClass(root)) ?? 0
+  activeChromas.add(rootChroma)
 
-  const rootChroma = getChroma(rootPc) ?? 0
-
-  // Build a StringData for each string
-  const matrix: FretboardMatrix = tuning.map((openNote, stringIndex) =>
-    buildStringData(stringIndex, openNote, activeNotes, rootChroma, fretCount),
+  return tuning.map((openNote, stringIndex) =>
+    buildStringData(stringIndex, openNote, activeChromas, rootChroma, fretCount),
   )
-
-  return matrix
 }
 
 /**
@@ -238,7 +230,14 @@ export function getToneNames(query: Pick<FretboardQuery, 'root' | 'type' | 'mode
   const { root, type, mode } = query
   const result = mode === 'chord' ? Chord.get(`${root} ${type}`) : Scale.get(`${root} ${type}`)
   if (result.empty) return []
-  return result.notes.map((n) => Note.pitchClass(n))
+
+  // Re-spelled into the app's sharps so the list matches the dots on the neck.
+  // tonal is theoretically correct ("C# major" = C#, D#, E#, F#, G#, A#, B#),
+  // but a beginner reading "E#" would look for it on the neck and find "F".
+  return result.notes.flatMap((note) => {
+    const chroma = Note.chroma(note)
+    return chroma === undefined ? [] : [SHARP_PITCH_CLASSES[chroma]!]
+  })
 }
 
 /**
@@ -333,10 +332,17 @@ const POSITION_SCAN_FRETS = 24
  * time, e.g. the 5 minor-pentatonic boxes, generalized to any scale and root.
  *
  * Construction: on the low string, find every active-note fret starting from
- * the root. Position N spans from the N-th tone to the (N+1)-th (inclusive)
- * — applying that same absolute fret window to every string yields the
- * traditional box shape. This is verified against the textbook
- * A-minor-pentatonic "Position 1" (frets 5–8).
+ * the root; each one anchors a position. The window is then a hand span from
+ * that anchor, which is what a box actually is — applying the same absolute
+ * fret window to every string yields the traditional shape. Verified against
+ * the textbook A-minor-pentatonic "Position 1" (frets 5–8).
+ *
+ * The window is a fixed span rather than "up to the next note on the low
+ * string", because that gap is only one fret wherever the scale has two
+ * semitones in a row (the 3rd-4th and 7th-8th degrees of a major scale, the
+ * ♭5 of the blues scale). Those slivers left whole strings empty and
+ * sometimes didn't even contain the root, so they weren't boxes at all.
+ * Consecutive boxes therefore overlap — which is how they really work.
  *
  * Scales only: chords use real fingerings from `getChordShapes()` instead.
  * Boxes work for scales because a scale box is genuinely "every scale note
@@ -355,7 +361,15 @@ export function getScalePositions(
   query: FretboardQuery,
   tuning: NoteName[] = STANDARD_TUNING,
 ): ScalePosition[] {
-  const matrix = computeFretboard({ ...query, fretCount: POSITION_SCAN_FRETS }, tuning)
+  // The blues scale is learned as the five pentatonic boxes with the blue
+  // note added inside them, not as six boxes of its own — so its positions
+  // are anchored on the pentatonic it's built from. The ♭5 still lights up
+  // on the neck; it just doesn't start a box of its own.
+  const anchorType = query.type === 'blues' ? 'minor pentatonic' : query.type
+  const matrix = computeFretboard(
+    { ...query, type: anchorType, fretCount: POSITION_SCAN_FRETS },
+    tuning,
+  )
   const lowString = matrix[0]
 
   const rootFret = lowString?.frets.find((f) => f.isActive && f.isRoot)?.fretIndex
@@ -366,19 +380,24 @@ export function getScalePositions(
   const notesPerOctave = activeFrets.filter((f) => f >= rootFret && f < rootFret + 12).length
   if (notesPerOctave === 0) return []
 
-  // Collect notesPerOctave + 1 anchor frets starting at the root, wrapping
-  // into the next octave (+12) if the scan range runs out.
-  const anchors: number[] = []
-  for (let i = 0; i <= notesPerOctave; i++) {
-    const idx = startIdx + i
-    anchors.push(
-      idx < activeFrets.length ? activeFrets[idx]! : activeFrets[idx - notesPerOctave]! + 12,
-    )
-  }
+  // How wide a box has to be to hold a full octave of the scale: seven-note
+  // scales sit two notes to a string, so they need more room than the
+  // wider-spaced pentatonics — and an instrument with fewer strings needs one
+  // extra fret to fit the same octave (on a 4-string bass a three-fret
+  // pentatonic box can miss the root entirely).
+  const span = (notesPerOctave >= 6 ? 4 : 3) + (tuning.length < 6 ? 1 : 0)
 
   const positions: ScalePosition[] = []
   for (let i = 0; i < notesPerOctave; i++) {
-    positions.push({ index: i + 1, startFret: anchors[i]!, endFret: anchors[i + 1]! })
+    const idx = startIdx + i
+    const startFret =
+      idx < activeFrets.length ? activeFrets[idx]! : activeFrets[idx - notesPerOctave]! + 12
+    positions.push({
+      index: i + 1,
+      startFret,
+      // The last boxes sit at the end of the neck; they stop where it does.
+      endFret: Math.min(startFret + span, POSITION_SCAN_FRETS),
+    })
   }
   return positions
 }
@@ -435,8 +454,16 @@ export function getChordShapes(
     const key = shape.frets.join(',')
     if (!unique.has(key)) unique.set(key, shape)
   }
+  const all = Array.from(unique.values()).sort((a, b) => a.baseFret - b.baseFret)
 
-  return Array.from(unique.values()).sort((a, b) => a.baseFret - b.baseFret)
+  // Drop grips that run off the end of the instrument's neck (a ukulele shape
+  // at fret 13 is past the body). Never drop the last one, though — a chord
+  // with no fingering at all would be worse than an awkward one.
+  const neckLength = INSTRUMENTS[instrument].defaultFretCount
+  const onNeck = all.filter(
+    (shape) => Math.max(...shape.frets.filter((f): f is number => f !== null)) <= neckLength,
+  )
+  return onNeck.length > 0 ? onNeck : all
 }
 
 /** Packages a concrete fret list into a ChordShape, deriving baseFret/kind. */

@@ -122,6 +122,9 @@ const UKULELE_MOVABLE: MovableTable = {
   ],
   minor: [
     { offsets: [2, 0, 0, 0], fingers: [2, 1, 1, 1], rootString: 0, rootOffset: 2, barre: true },
+    // Dm-shape: root on the C string, so roots that land high with the shape
+    // above (G♯m would need fret 13) get a reachable option down the neck.
+    { offsets: [2, 2, 1, 0], fingers: [3, 4, 2, 1], rootString: 1, rootOffset: 2, barre: true },
   ],
   'dominant seventh': [
     { offsets: [0, 1, 0, 0], fingers: [1, 2, 1, 1], rootString: 3, rootOffset: 0, barre: true },
@@ -134,6 +137,9 @@ const UKULELE_MOVABLE: MovableTable = {
   ],
   diminished: [
     { offsets: [3, 1, 0, 1], fingers: [4, 2, 1, 3], rootString: 3, rootOffset: 1, barre: false },
+    // The same grip minus its highest note (the G string sits three frets up),
+    // so roots whose full version runs past the 12th fret still have one that fits.
+    { offsets: [null, 1, 0, 1], fingers: [null, 2, 1, 3], rootString: 3, rootOffset: 1, barre: false },
   ],
 }
 

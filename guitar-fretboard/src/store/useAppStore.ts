@@ -113,6 +113,7 @@ interface AppState {
 /** A little headroom past a position's last fret so it isn't flush against the slider's edge */
 const POSITION_FRET_PADDING = 2
 
+
 interface DisplayInput {
   query: FretboardQuery
   tuning: NoteName[]
@@ -146,7 +147,10 @@ interface DisplayResult {
  */
 function computeDisplay(input: DisplayInput): DisplayResult {
   const { query, tuning, instrument, selectedPositionIndex, selectedShapeIndex } = input
-  const baseFretCount = query.fretCount ?? 15
+  // Never draw more frets than the instrument has — past that the notes have
+  // no samples and the neck stops being a real one.
+  const maxFretCount = INSTRUMENTS[instrument].maxFretCount
+  const baseFretCount = Math.min(query.fretCount ?? 15, maxFretCount)
   const selectionLabel = getSelectionLabel(query)
   const toneNames = getToneNames(query)
 
@@ -158,7 +162,7 @@ function computeDisplay(input: DisplayInput): DisplayResult {
       ? Math.max(...shape.frets.filter((f): f is number => f !== null))
       : 0
     const fretCount = shape
-      ? Math.max(baseFretCount, highestFret + POSITION_FRET_PADDING)
+      ? Math.min(maxFretCount, Math.max(baseFretCount, highestFret + POSITION_FRET_PADDING))
       : baseFretCount
 
     const rawMatrix = computeFretboard({ ...query, fretCount }, tuning)
@@ -179,7 +183,7 @@ function computeDisplay(input: DisplayInput): DisplayResult {
   const selectedPosition = scalePositions.find((p) => p.index === selectedPositionIndex) ?? null
 
   const fretCount = selectedPosition
-    ? Math.max(baseFretCount, selectedPosition.endFret + POSITION_FRET_PADDING)
+    ? Math.min(maxFretCount, Math.max(baseFretCount, selectedPosition.endFret + POSITION_FRET_PADDING))
     : baseFretCount
 
   const rawMatrix = computeFretboard({ ...query, fretCount }, tuning)

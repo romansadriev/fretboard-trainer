@@ -20,8 +20,10 @@ import {
   getOrderedActiveNotes,
   getScalePositions,
   getSelectionLabel,
+  getToneNames,
 } from './FretboardEngine'
-import { BASS_TUNING, INSTRUMENTS, STANDARD_TUNING, UKULELE_TUNING } from './types'
+import { BASS_TUNING, INSTRUMENTS, INSTRUMENT_ORDER, STANDARD_TUNING, UKULELE_TUNING } from './types'
+import type { FretboardQuery } from './types'
 
 // ---------------------------------------------------------------------------
 // Note calculation tests
@@ -542,15 +544,48 @@ describe('getScalePositions', () => {
     expect(positions[6]!.index).toBe(7)
   })
 
-  it('blues scale (6 notes) produces 6 positions', () => {
+  it('blues scale uses the 5 pentatonic boxes, not one box per blues note', () => {
+    // The blues scale is the minor pentatonic plus a passing ♭5, and that's
+    // how it's taught: five boxes with the blue note living inside them.
+    // Anchoring a box on the ♭5 too would wedge one-fret slivers between it
+    // and the 5th.
     const positions = getScalePositions({ root: 'A', type: 'blues', mode: 'scale' })
-    expect(positions).toHaveLength(6)
+    expect(positions).toHaveLength(5)
+    expect(positions[0]).toEqual({ index: 1, startFret: 5, endFret: 8 })
   })
 
-  it('positions chain continuously (each position starts where the previous ends)', () => {
+  it('boxes advance up the neck and overlap by less than a full box', () => {
     const positions = getScalePositions({ root: 'D', type: 'minor pentatonic', mode: 'scale' })
     for (let i = 1; i < positions.length; i++) {
-      expect(positions[i]!.startFret).toBe(positions[i - 1]!.endFret)
+      const previous = positions[i - 1]!
+      const current = positions[i]!
+      // Strictly ascending…
+      expect(current.startFret).toBeGreaterThan(previous.startFret)
+      // …and adjacent: the next box starts inside the previous one (boxes
+      // share notes in real life) but never before it.
+      expect(current.startFret).toBeLessThanOrEqual(previous.endFret)
+    }
+  })
+
+  it('every box spans a hand, contains the root, and reaches every string', () => {
+    for (const type of ['minor pentatonic', 'major', 'blues', 'harmonic minor'] as const) {
+      for (const root of ['C', 'F#', 'A']) {
+        const query = { root, type, mode: 'scale' as const, fretCount: 24 }
+        for (const position of getScalePositions(query)) {
+          const label = `${root} ${type} pos ${position.index}`
+          const span = position.endFret - position.startFret
+          expect(span, label).toBeGreaterThanOrEqual(3)
+          expect(span, label).toBeLessThanOrEqual(4)
+
+          const filtered = applyPositionFilter(computeFretboard(query), position)
+          const stringsWithNotes = filtered.filter((s) => s.frets.some((f) => f.isActive))
+          expect(stringsWithNotes.length, `${label} skips strings`).toBe(filtered.length)
+          expect(
+            filtered.some((s) => s.frets.some((f) => f.isActive && f.isRoot)),
+            `${label} has no root`,
+          ).toBe(true)
+        }
+      }
     }
   })
 
@@ -579,5 +614,79 @@ describe('applyPositionFilter', () => {
     const matrix = computeFretboard({ root: 'A', type: 'minor pentatonic', mode: 'scale', fretCount: 12 })
     const filtered = applyPositionFilter(matrix, null)
     expect(filtered).toEqual(matrix)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Note spelling — one language for the buttons, the neck, and the samples
+// ---------------------------------------------------------------------------
+
+describe('note spelling', () => {
+  const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+
+  it('labels the neck with the same names the root buttons offer', () => {
+    // tonal spells black keys as flats ("Db"), which used to put a "Db" dot
+    // under a button labelled "C#".
+    for (const instrument of INSTRUMENT_ORDER) {
+      const matrix = computeFretboard(
+        { root: 'C', type: 'major', mode: 'scale', fretCount: 24 },
+        INSTRUMENTS[instrument].tuning,
+      )
+      for (const string of matrix) {
+        for (const fret of string.frets) {
+          expect(SHARP_NAMES, `fret ${fret.fretIndex}`).toContain(fret.pitchClass)
+          expect(fret.noteName.startsWith(fret.pitchClass)).toBe(true)
+        }
+      }
+    }
+    expect(getAllRoots()).toEqual(SHARP_NAMES)
+  })
+
+  it('names the notes of a scale/chord exactly as they appear on the neck', () => {
+    for (const root of getAllRoots()) {
+      for (const [type, mode] of [
+        ...getAvailableScales().map((t) => [t, 'scale'] as const),
+        ...getAvailableChords().map((t) => [t, 'chord'] as const),
+      ]) {
+        const query = { root, type, mode, fretCount: 12 } as FretboardQuery
+        const onNeck = new Set(
+          computeFretboard(query).flatMap((s) =>
+            s.frets.filter((f) => f.isActive).map((f) => f.pitchClass),
+          ),
+        )
+        for (const tone of getToneNames(query)) {
+          expect(onNeck, `${root} ${type}: "${tone}" is listed but not on the neck`).toContain(tone)
+        }
+      }
+    }
+  })
+
+  it('names every reachable note so it matches a sound sample', () => {
+    // public/sounds holds C1.wav … E6.wav, sharps written as "Cs3.wav", and
+    // AudioPlayer just swaps "#" for "s". A flat-spelled note like "Db3" finds
+    // no file and silently falls back to the synthesized tone, so every note
+    // the neck can produce has to be sharp-spelled and inside that range.
+    const SAMPLE_FILENAME = /^[A-G]#?\d$/
+    const lowest = Note.midi('C1')!
+    const highest = Note.midi('E6')!
+
+    for (const instrument of INSTRUMENT_ORDER) {
+      // Checked at the longest neck the fret slider allows, not the default
+      const matrix = computeFretboard(
+        { root: 'C', type: 'major', mode: 'scale', fretCount: INSTRUMENTS[instrument].maxFretCount },
+        INSTRUMENTS[instrument].tuning,
+      )
+      for (const string of matrix) {
+        for (const fret of string.frets) {
+          expect(fret.noteName, `${instrument}: "${fret.noteName}" has no matching sample file`).toMatch(
+            SAMPLE_FILENAME,
+          )
+          expect(fret.midi, `${instrument}: ${fret.noteName} is outside the sampled range`)
+            .toBeGreaterThanOrEqual(lowest)
+          expect(fret.midi, `${instrument}: ${fret.noteName} is outside the sampled range`)
+            .toBeLessThanOrEqual(highest)
+        }
+      }
+    }
   })
 })

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { TRANSLATIONS } from '../i18n/strings'
+import { INSTRUMENTS } from '../engine/types'
 
 /**
  * SettingsPopover — tucks the rarely-changed controls (volume, number of
@@ -8,7 +9,9 @@ import { TRANSLATIONS } from '../i18n/strings'
  * attention with the note/type choices that matter on every visit.
  */
 const SettingsPopover: React.FC = () => {
-  const { volume, setVolume, fretCount, setFretCount, selectedPositionIndex, language } = useAppStore()
+  const { volume, setVolume, fretCount, setFretCount, selectedPositionIndex, instrument, language } =
+    useAppStore()
+  const maxFretCount = INSTRUMENTS[instrument].maxFretCount
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const t = TRANSLATIONS[language].settings
@@ -59,7 +62,7 @@ const SettingsPopover: React.FC = () => {
             <input
               type="range"
               min={7}
-              max={24}
+              max={maxFretCount}
               step={1}
               value={fretCount}
               onChange={(e) => setFretCount(parseInt(e.target.value, 10))}

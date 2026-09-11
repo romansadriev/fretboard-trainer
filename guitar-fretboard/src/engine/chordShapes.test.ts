@@ -157,6 +157,23 @@ describe.each<InstrumentId>(['guitar', 'ukulele'])('chord shapes: %s', (instrume
     }
   })
 
+  it('keeps every fingering on the instrument\'s neck', () => {
+    // A ukulele shape at fret 13 is past the body — unreachable for the
+    // beginner this app is for, and off the end of the drawn neck.
+    const neckLength = INSTRUMENTS[instrument].defaultFretCount
+    for (const type of CHORD_TYPES) {
+      for (const root of getAllRoots()) {
+        for (const shape of getChordShapes(root, type, instrument)) {
+          const highest = Math.max(...shape.frets.filter((f): f is number => f !== null))
+          expect(
+            highest,
+            `${root} ${type} (${instrument}) shape ${shape.frets.join('-')} reaches fret ${highest}, neck has ${neckLength}`,
+          ).toBeLessThanOrEqual(neckLength)
+        }
+      }
+    }
+  })
+
   it('lists fingerings from the nut upwards', () => {
     for (const type of CHORD_TYPES) {
       for (const root of getAllRoots()) {

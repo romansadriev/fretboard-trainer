@@ -224,7 +224,7 @@ const RU: UIStrings = {
       },
       {
         heading: 'Настройки (⚙ в шапке)',
-        body: 'Громкость воспроизведения и количество ладов, показанных на грифе (от 7 до 24), спрятаны за значком шестерёнки — их редко нужно менять, поэтому они не занимают места на основном экране.',
+        body: 'Громкость воспроизведения и количество показанных ладов спрятаны за значком шестерёнки — их редко нужно менять, поэтому они не занимают места на основном экране. Больше ладов, чем есть у инструмента, ползунок не даст (у укулеле гриф короче гитарного).',
       },
     ],
   },
@@ -360,7 +360,7 @@ const EN: UIStrings = {
       },
       {
         heading: 'Settings (⚙ in the header)',
-        body: 'Playback volume and the number of frets shown on the neck (7 to 24) are tucked behind the gear icon — they\'re rarely changed, so they don\'t take up space on the main screen.',
+        body: 'Playback volume and the number of frets shown on the neck are tucked behind the gear icon — they\'re rarely changed, so they don\'t take up space on the main screen. The slider won\'t go past the number of frets the instrument actually has (a ukulele neck is shorter than a guitar\'s).',
       },
     ],
   },
