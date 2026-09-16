@@ -54,6 +54,19 @@ function noteNameOf(midi: MidiNote): NoteName {
   return `${pitchClassOf(midi)}${Math.floor(midi / 12) - 1}`
 }
 
+/**
+ * Re-spells any pitch class tonal hands back ("Eb", "F##", "B#") into the
+ * app's sharps, which is what the root buttons, the note dots on the neck and
+ * the sample filenames all use. Returns null for anything unrecognizable.
+ *
+ * Without this the key of D# major offered a chord labelled "F## minor" whose
+ * own note list read "G, A#, D", and no root button lit up for it.
+ */
+function toAppSpelling(pitchClass: string): string | null {
+  const chroma = Note.chroma(pitchClass)
+  return chroma === undefined ? null : SHARP_PITCH_CLASSES[chroma]!
+}
+
 
 /**
  * Returns the chromas (0-11) that belong to a scale.
@@ -310,9 +323,12 @@ export function getDiatonicChords(root: string, keyQuality: KeyQuality): Diatoni
 
   return scale.notes.map((note, i) => ({
     degree: i + 1,
-    romanNumeral: degrees[i].romanNumeral,
-    root: Note.pitchClass(note),
-    chordType: degrees[i].chordType,
+    romanNumeral: degrees[i]!.romanNumeral,
+    // Sharps, like everything else the player can see or click. Tonal spells
+    // these degrees the theoretically correct way ("Eb" in C minor, "F##" in
+    // D# major); a beginner looking for F## on the neck finds G.
+    root: toAppSpelling(Note.pitchClass(note)) ?? Note.pitchClass(note),
+    chordType: degrees[i]!.chordType,
   }))
 }
 
@@ -323,7 +339,7 @@ export function getAllRoots(): string[] {
   return ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 }
 
-/** How many frets to scan on the low string when deriving canonical positions. */
+/** Longest neck any supported instrument has — the default scan depth. */
 const POSITION_SCAN_FRETS = 24
 
 /**
@@ -331,8 +347,8 @@ const POSITION_SCAN_FRETS = 24
  * hand-span-sized fingering patterns guitarists traditionally learn one at a
  * time, e.g. the 5 minor-pentatonic boxes, generalized to any scale and root.
  *
- * Construction: on the low string, find every active-note fret starting from
- * the root; each one anchors a position. The window is then a hand span from
+ * Construction: on the lowest-sounding string, find every active-note fret
+ * starting from the root; each one anchors a position. The window is then a hand span from
  * that anchor, which is what a box actually is — applying the same absolute
  * fret window to every string yields the traditional shape. Verified against
  * the textbook A-minor-pentatonic "Position 1" (frets 5–8).
@@ -360,20 +376,25 @@ const POSITION_SCAN_FRETS = 24
 export function getScalePositions(
   query: FretboardQuery,
   tuning: NoteName[] = STANDARD_TUNING,
+  maxFret: number = POSITION_SCAN_FRETS,
 ): ScalePosition[] {
   // The blues scale is learned as the five pentatonic boxes with the blue
   // note added inside them, not as six boxes of its own — so its positions
   // are anchored on the pentatonic it's built from. The ♭5 still lights up
   // on the neck; it just doesn't start a box of its own.
   const anchorType = query.type === 'blues' ? 'minor pentatonic' : query.type
-  const matrix = computeFretboard(
-    { ...query, type: anchorType, fretCount: POSITION_SCAN_FRETS },
-    tuning,
-  )
-  const lowString = matrix[0]
+  const matrix = computeFretboard({ ...query, type: anchorType, fretCount: maxFret }, tuning)
 
-  const rootFret = lowString?.frets.find((f) => f.isActive && f.isRoot)?.fretIndex
-  const activeFrets = lowString?.frets.filter((f) => f.isActive).map((f) => f.fretIndex) ?? []
+  // Anchor on the LOWEST-SOUNDING string, not on matrix[0]. They're the same
+  // thing on a guitar or a bass, but a ukulele is re-entrant: its 4th string
+  // (G) is pitched above its 3rd (C). Scanning it put every box of C minor
+  // five frets up the neck when the C is sitting right there at the nut.
+  const lowString = matrix.reduce((lowest, string) =>
+    (string.frets[0]?.midi ?? Infinity) < (lowest.frets[0]?.midi ?? Infinity) ? string : lowest,
+  )
+
+  const rootFret = lowString.frets.find((f) => f.isActive && f.isRoot)?.fretIndex
+  const activeFrets = lowString.frets.filter((f) => f.isActive).map((f) => f.fretIndex)
   if (rootFret === undefined || activeFrets.length === 0) return []
 
   const startIdx = activeFrets.indexOf(rootFret)
@@ -390,13 +411,20 @@ export function getScalePositions(
   const positions: ScalePosition[] = []
   for (let i = 0; i < notesPerOctave; i++) {
     const idx = startIdx + i
-    const startFret =
+    let startFret =
       idx < activeFrets.length ? activeFrets[idx]! : activeFrets[idx - notesPerOctave]! + 12
+
+    // A box that would hang off the end of the neck is the same box an octave
+    // lower, and that one is actually reachable. (A ukulele has 18 frets at
+    // most, so the top positions of a 7-note scale would otherwise be shown
+    // cut in half — missing notes the player is told the box contains.)
+    while (startFret + span > maxFret && startFret - 12 >= 0) startFret -= 12
+
     positions.push({
       index: i + 1,
       startFret,
       // The last boxes sit at the end of the neck; they stop where it does.
-      endFret: Math.min(startFret + span, POSITION_SCAN_FRETS),
+      endFret: Math.min(startFret + span, maxFret),
     })
   }
   return positions
@@ -434,7 +462,7 @@ export function getChordShapes(
   const shapes: ChordShape[] = []
 
   const fixed = FIXED_SHAPES[instrument][chordType]?.[root]
-  if (fixed) shapes.push(toChordShape(fixed.frets, fixed.fingers, false))
+  if (fixed) shapes.push(toChordShape(fixed.frets, fixed.fingers))
 
   for (const template of MOVABLE_SHAPES[instrument][chordType] ?? []) {
     const openNote = tuning[template.rootString]
@@ -446,7 +474,7 @@ export function getChordShapes(
     if (baseFret > MAX_SHAPE_BASE_FRET) continue
 
     const frets = template.offsets.map((offset) => (offset === null ? null : offset + baseFret))
-    shapes.push(toChordShape(frets, template.fingers, template.barre))
+    shapes.push(toChordShape(frets, template.fingers))
   }
 
   const unique = new Map<string, ChordShape>()
@@ -466,22 +494,28 @@ export function getChordShapes(
   return onNeck.length > 0 ? onNeck : all
 }
 
-/** Packages a concrete fret list into a ChordShape, deriving baseFret/kind. */
-function toChordShape(
-  frets: (number | null)[],
-  fingers: (number | null)[],
-  barre: boolean,
-): ChordShape {
+/**
+ * Packages a concrete fret list into a ChordShape, deriving baseFret/kind.
+ *
+ * Whether a grip is a barre is read off the grip itself — two or more played
+ * strings sharing its lowest fret — rather than taken from a flag on the
+ * template. The flag described where the shape usually lives (the A-shape
+ * really is a barre up the neck), but a template like the ukulele's D shape
+ * puts only ONE string on its base fret, so moved up it was announced as
+ * "Баррэ, 10 лад" for a grip that bars nothing.
+ */
+function toChordShape(frets: (number | null)[], fingers: (number | null)[]): ChordShape {
   const frettedFrets = frets.filter((f): f is number => f !== null && f > 0)
   const baseFret = frettedFrets.length > 0 ? Math.min(...frettedFrets) : 0
   const hasOpenString = frets.some((f) => f === 0)
+  const stringsOnBaseFret = frettedFrets.filter((f) => f === baseFret).length
 
   return {
     frets,
     // An open string is played with no finger at all, whatever the template says
     fingers: frets.map((fret, i) => (fret === null || fret === 0 ? null : fingers[i] ?? null)),
     baseFret,
-    kind: hasOpenString ? 'open' : barre ? 'barre' : 'movable',
+    kind: hasOpenString ? 'open' : stringsOnBaseFret >= 2 ? 'barre' : 'movable',
   }
 }
 

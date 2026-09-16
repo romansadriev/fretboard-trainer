@@ -204,24 +204,23 @@ export class AudioPlayer {
   }
 
   /**
-   * Converts a note name (e.g. "E2") to its MIDI number.
-   * Handles standard note names with sharps.
+   * Converts a note name (e.g. "E2", "C#4", "Bb3") to its MIDI number.
+   *
+   * Accidentals are matched here, not stripped afterwards: the old pattern
+   * left "#" out of the character class, so every sharp failed to parse and
+   * the oscillator fallback stayed silent for exactly the notes most likely
+   * to be missing a sample.
    */
   private noteNameToMidi(noteName: string): number | null {
-    const noteMap: Record<string, number> = {
-      C: 0, Cs: 1, D: 2, Ds: 3, E: 4, F: 5,
-      Fs: 6, G: 7, Gs: 8, A: 9, As: 10, B: 11,
-    }
-    const match = noteName.match(/^([A-G]s?b?)(\d+)$/)
+    const naturals: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+    const match = noteName.match(/^([A-G])([#s]|b)?(-?\d+)$/)
     if (!match) return null
 
-    const [, pc, octaveStr] = match
-    const normalizedPc = pc.replace('#', 's').replace('b', 'b') // keep for now
-    const semitone = noteMap[normalizedPc]
-    if (semitone === undefined) return null
+    const [, letter, accidental, octaveStr] = match
+    const semitone = naturals[letter!]!
+    const offset = accidental === undefined ? 0 : accidental === 'b' ? -1 : 1
 
-    const octave = parseInt(octaveStr, 10)
-    return (octave + 1) * 12 + semitone
+    return (parseInt(octaveStr!, 10) + 1) * 12 + semitone + offset
   }
 
   /**

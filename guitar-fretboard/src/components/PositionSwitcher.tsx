@@ -59,7 +59,13 @@ const PositionSwitcher: React.FC<PositionSwitcherProps> = ({
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed
               ${selectedIndex === pos.index ? 'bg-amber-500 text-gray-900' : 'bg-gray-900 text-gray-300 hover:bg-gray-700'}`}
           >
-            {pos.index}
+            {/* The fret range is printed on the button, not only in its tooltip:
+                it's the one thing you need to know before choosing a box, and a
+                tooltip is invisible on a touchscreen. */}
+            <span className="font-bold">{pos.index}</span>
+            <span className="ml-1.5 opacity-70 font-mono">
+              {pos.startFret}–{pos.endFret}
+            </span>
           </button>
         ))}
       </div>

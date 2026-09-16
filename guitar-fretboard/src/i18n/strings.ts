@@ -79,6 +79,12 @@ export interface UIStrings {
     nowPlayingPrefix: string
     nowPlayingSuffix: (fret: number, isOpen: boolean, stringNumber: number) => string
     hint: string
+    /** Colour/symbol legend printed above the neck */
+    legendRoot: string
+    legendNote: string
+    legendFinger: string
+    legendMuted: string
+    legendClick: string
   }
 
   languagePicker: {
@@ -148,14 +154,19 @@ const RU: UIStrings = {
     title: 'Настройки',
     volumeLabel: 'Громкость',
     fretsLabel: 'Лады',
-    fretsPositionSuffix: ' (задано позицией)',
+    fretsPositionSuffix: ' (задаёт выбранная позиция / аппликатура)',
   },
 
   fretboard: {
     nowPlayingPrefix: 'Сейчас звучит:',
     nowPlayingSuffix: (fret, isOpen, stringNumber) =>
       ` — лад ${fret}${isOpen ? ' (открытая струна)' : ''}, ${stringNumber}-я струна`,
-    hint: '🟡 тоника · 🔵 нота гаммы/аккорда · наведите на любой лад — увидите его ноту, клик — услышите звук',
+    hint: 'Цифры слева от грифа — номера струн, цифры сверху — номера ладов.',
+    legendRoot: 'тоника',
+    legendNote: 'нота гаммы/аккорда',
+    legendFinger: 'каким пальцем зажимать',
+    legendMuted: 'струну не играем',
+    legendClick: 'клик по ладу — звук',
   },
 
   languagePicker: {
@@ -182,7 +193,7 @@ const RU: UIStrings = {
       },
       {
         heading: 'Раздел «Аккорды» → «Один аккорд»',
-        body: 'Выберите **ноту** и **тип аккорда** (мажор, минор, септаккорд…) крупными кнопками — на грифе появится настоящая аппликатура этого аккорда, та самая, что печатают в песенниках. Строка «Ноты: …» рядом с кнопкой «▶ Играть» называет, из каких нот аккорд состоит (например, C мажор — это C, E, G).\n\nЧитается аппликатура так: **цветная точка** — прижать струну на этом ладу, **маленькая цифра** на точке — каким пальцем (1 — указательный, 2 — средний, 3 — безымянный, 4 — мизинец), **×** слева от струны — эту струну не играем совсем, **буква без цифры** у порожка — открытая струна, играем не прижимая.',
+        body: 'Выберите **ноту** и **тип аккорда** (мажор, минор, септаккорд…) крупными кнопками — на грифе появится настоящая аппликатура этого аккорда, та самая, что печатают в песенниках. Строка «Ноты: …» рядом с кнопкой «▶ Играть» называет, из каких нот аккорд состоит (например, C мажор — это C, E, G).\n\nЧитается аппликатура так: **цветная точка** — прижать струну на этом ладу, **маленькая цифра** на точке — каким пальцем (1 — указательный, 2 — средний, 3 — безымянный, 4 — мизинец), **×** слева от струны — эту струну не играем совсем, **цветная точка слева от порожка** — открытая струна, играем её не прижимая. Тусклые серые буквы у порожка — это просто названия открытых струн, они подписаны всегда и в аккорд не входят.',
       },
       {
         heading: 'Блок «Аппликатура»',
@@ -201,7 +212,7 @@ const RU: UIStrings = {
         items: [
           '🟡 Жёлтый — тоника (главная нота, обычно с неё удобно начинать и заканчивать фразу).',
           '🔵 Синий — остальные ноты гаммы или аккорда.',
-          'Буквы слева от каждой струны — это открытые струны, они видны всегда, даже если не входят в текущую гамму, чтобы не потерять, где какая струна.',
+          'Слева от грифа подписан номер каждой струны (1 — самая тонкая, она наверху; самая толстая — внизу), а рядом — нота открытой струны. Они видны всегда, даже если не входят в текущую гамму, чтобы не потерять, где какая струна.',
           'Кликните по **любому** ладу на грифе — прозвучит именно эта нота (как на настоящем инструменте), даже если она серая и не входит в текущую гамму. Полифония: можно кликать быстро, звуки не обрываются.',
         ],
       },
@@ -284,14 +295,19 @@ const EN: UIStrings = {
     title: 'Settings',
     volumeLabel: 'Volume',
     fretsLabel: 'Frets',
-    fretsPositionSuffix: ' (set by position)',
+    fretsPositionSuffix: ' (set by the chosen position / fingering)',
   },
 
   fretboard: {
     nowPlayingPrefix: 'Now playing:',
     nowPlayingSuffix: (fret, isOpen, stringNumber) =>
       ` — fret ${fret}${isOpen ? ' (open string)' : ''}, string ${stringNumber}`,
-    hint: '🟡 root · 🔵 scale/chord note · hover any fret to see its note, click to hear it',
+    hint: 'Digits to the left of the neck are string numbers; digits on top are fret numbers.',
+    legendRoot: 'root',
+    legendNote: 'scale/chord note',
+    legendFinger: 'which finger frets it',
+    legendMuted: "string isn't played",
+    legendClick: 'click a fret to hear it',
   },
 
   languagePicker: {
@@ -318,7 +334,7 @@ const EN: UIStrings = {
       },
       {
         heading: '"Chords" → "Single chord"',
-        body: 'Pick a **note** and a **chord type** (major, minor, seventh…) with big buttons — the neck shows a real fingering for that chord, the one a chord book prints. The "Notes: …" line next to "▶ Play" names what the chord is built from (C major is C, E, G).\n\nHow to read it: a **colored dot** means press that string at that fret, the **small digit** on the dot is which finger (1 index, 2 middle, 3 ring, 4 pinky), an **×** to the left of a string means don\'t play that string at all, and a **letter at the nut with no digit** is an open string — played without pressing anything.',
+        body: 'Pick a **note** and a **chord type** (major, minor, seventh…) with big buttons — the neck shows a real fingering for that chord, the one a chord book prints. The "Notes: …" line next to "▶ Play" names what the chord is built from (C major is C, E, G).\n\nHow to read it: a **colored dot** means press that string at that fret, the **small digit** on the dot is which finger (1 index, 2 middle, 3 ring, 4 pinky), an **×** to the left of a string means don\'t play that string at all, and a **colored dot to the left of the nut** is an open string — played without pressing anything. The dim gray letters at the nut are just the open-string names; they are printed always and are not part of the chord.',
       },
       {
         heading: 'The "Fingering" block',
@@ -337,7 +353,7 @@ const EN: UIStrings = {
         items: [
           '🟡 Yellow — the root (the main note; usually a good place to start and end a phrase).',
           '🔵 Blue — the rest of the scale or chord notes.',
-          "The letters to the left of each string are the open strings — they're always visible, even when not part of the current scale, so you never lose track of which string is which.",
+          "To the left of the neck every string is labelled with its number (1 is the thinnest, at the top; the thickest is at the bottom) and with its open-string note. They stay visible even when not part of the current scale, so you never lose track of which string is which.",
           'Click **any** fret on the neck — it sounds exactly that note (just like on a real instrument), even if it\'s gray and not part of the current scale. Polyphonic: click quickly and notes won\'t cut each other off.',
         ],
       },

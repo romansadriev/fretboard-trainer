@@ -40,7 +40,9 @@ const ChordShapeSwitcher: React.FC<ChordShapeSwitcherProps> = ({
           {t.shapeLabel}
         </label>
         <span className="text-[11px] text-gray-500">
-          {selectedIndex === null ? t.shapeAllNotesStatus : t.shapeHint}
+          {/* Bass has no grips at all, so the "×/finger" legend would describe
+              something that isn't on the neck. */}
+          {shapes.length === 0 || selectedIndex === null ? t.shapeAllNotesStatus : t.shapeHint}
         </span>
       </div>
 

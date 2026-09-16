@@ -9,7 +9,7 @@ import { INSTRUMENTS } from '../engine/types'
  * attention with the note/type choices that matter on every visit.
  */
 const SettingsPopover: React.FC = () => {
-  const { volume, setVolume, fretCount, setFretCount, selectedPositionIndex, instrument, language } =
+  const { volume, setVolume, fretCount, setFretCount, fretCountAuto, instrument, language } =
     useAppStore()
   const maxFretCount = INSTRUMENTS[instrument].maxFretCount
   const [open, setOpen] = useState(false)
@@ -56,7 +56,7 @@ const SettingsPopover: React.FC = () => {
 
           <div>
             <label className="flex justify-between text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-              <span>{t.fretsLabel}{selectedPositionIndex !== null ? t.fretsPositionSuffix : ''}</span>
+              <span>{t.fretsLabel}{fretCountAuto ? t.fretsPositionSuffix : ''}</span>
               <span className="text-gray-300 normal-case">{fretCount}</span>
             </label>
             <input
@@ -66,7 +66,7 @@ const SettingsPopover: React.FC = () => {
               step={1}
               value={fretCount}
               onChange={(e) => setFretCount(parseInt(e.target.value, 10))}
-              disabled={selectedPositionIndex !== null}
+              disabled={fretCountAuto}
               className="w-full accent-sky-500 disabled:opacity-40 disabled:cursor-not-allowed"
             />
           </div>

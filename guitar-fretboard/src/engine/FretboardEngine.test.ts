@@ -690,3 +690,83 @@ describe('note spelling', () => {
     }
   })
 })
+
+// ---------------------------------------------------------------------------
+// Regressions
+// ---------------------------------------------------------------------------
+
+describe('diatonic chord roots are spelled the way the app spells everything', () => {
+  it('names every degree of every key with a root the UI actually offers', () => {
+    // The key of C minor used to produce "Eb", "Ab" and "Bb", and D# major
+    // produced "F##" — none of which match a root button, so nothing lit up,
+    // and the chord caption read "F## minor" above a note list of "G, A#, D".
+    const roots = new Set(getAllRoots())
+    for (const key of getAllRoots()) {
+      for (const quality of ['major', 'minor'] as const) {
+        for (const chord of getDiatonicChords(key, quality)) {
+          expect(
+            roots.has(chord.root),
+            `${key} ${quality}: ${chord.romanNumeral} is spelled "${chord.root}"`,
+          ).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('still names the right pitches, only spelled with sharps', () => {
+    expect(getDiatonicChords('C', 'minor').map((c) => c.root)).toEqual([
+      'C', 'D', 'D#', 'F', 'G', 'G#', 'A#',
+    ])
+    expect(getDiatonicChords('C', 'major').map((c) => c.root)).toEqual([
+      'C', 'D', 'E', 'F', 'G', 'A', 'B',
+    ])
+  })
+
+  it('agrees with the notes the caption spells out for that chord', () => {
+    for (const chord of getDiatonicChords('D#', 'major')) {
+      const [firstTone] = getToneNames({ root: chord.root, type: chord.chordType, mode: 'chord' })
+      expect(firstTone, `${chord.romanNumeral} of D# major`).toBe(chord.root)
+    }
+  })
+})
+
+describe('scale positions fit the instrument they are drawn on', () => {
+  it('anchors ukulele boxes on its lowest string, not on the re-entrant G', () => {
+    // A ukulele's 4th string (G4) is pitched ABOVE its 3rd (C4). Scanning the
+    // first row of the matrix put every box of C minor five frets up the neck
+    // while the root sat on the open C string.
+    const positions = getScalePositions(
+      { root: 'C', type: 'minor', mode: 'scale' },
+      UKULELE_TUNING,
+      INSTRUMENTS.ukulele.maxFretCount,
+    )
+    expect(positions[0]!.startFret).toBe(0)
+  })
+
+  it('never places a box past the end of the neck', () => {
+    for (const instrument of INSTRUMENT_ORDER) {
+      const { tuning, maxFretCount } = INSTRUMENTS[instrument]
+      for (const type of getAvailableScales()) {
+        for (const root of getAllRoots()) {
+          const positions = getScalePositions(
+            { root, type: type as FretboardQuery['type'], mode: 'scale' },
+            tuning,
+            maxFretCount,
+          )
+          for (const position of positions) {
+            expect(
+              position.endFret,
+              `${instrument} ${root} ${type} position ${position.index}`,
+            ).toBeLessThanOrEqual(maxFretCount)
+            expect(position.startFret).toBeGreaterThanOrEqual(0)
+          }
+        }
+      }
+    }
+  })
+
+  it('keeps the textbook guitar boxes unchanged', () => {
+    const positions = getScalePositions({ root: 'A', type: 'minor pentatonic', mode: 'scale' })
+    expect(positions[0]).toEqual({ index: 1, startFret: 5, endFret: 8 })
+  })
+})

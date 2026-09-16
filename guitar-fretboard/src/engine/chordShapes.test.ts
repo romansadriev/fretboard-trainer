@@ -174,6 +174,22 @@ describe.each<InstrumentId>(['guitar', 'ukulele'])('chord shapes: %s', (instrume
     }
   })
 
+  it("only calls a grip a barre when it really bars a fret", () => {
+    // "Баррэ, 10 лад" was printed for the ukulele D shape moved up the neck,
+    // which puts a single finger on its lowest fret and bars nothing.
+    for (const type of CHORD_TYPES) {
+      for (const root of getAllRoots()) {
+        for (const shape of getChordShapes(root, type, instrument)) {
+          if (shape.kind !== 'barre') continue
+          const label = `${root} ${type} (${instrument}) shape ${shape.frets.join('-')}`
+          expect(shape.frets, `${label} is called a barre but has an open string`).not.toContain(0)
+          const onBaseFret = shape.frets.filter((f) => f === shape.baseFret).length
+          expect(onBaseFret, `${label} bars only ${onBaseFret} string`).toBeGreaterThanOrEqual(2)
+        }
+      }
+    }
+  })
+
   it('lists fingerings from the nut upwards', () => {
     for (const type of CHORD_TYPES) {
       for (const root of getAllRoots()) {
@@ -219,6 +235,39 @@ describe('chord shapes: guitar specifics', () => {
   ])('%s %s is the standard textbook grip', (root, type, expected) => {
     const first = getChordShapes(root as string, type, 'guitar')[0]!
     expect(first.frets).toEqual(expected)
+  })
+
+  // Open chords are held with the fingers nearest the nut, not with the ring
+  // and little fingers a barre shape leaves free. The movable tables produce
+  // the right FRETS at base fret 0, so this used to tell a beginner to play
+  // open E with fingers 3 and 4 — the one instruction a teacher would correct
+  // first.
+  it.each([
+    ['E', 'major' as ChordType, [null, 2, 3, 1, null, null]],
+    ['A', 'major' as ChordType, [null, null, 1, 2, 3, null]],
+    ['E', 'minor' as ChordType, [null, 2, 3, null, null, null]],
+    ['A', 'minor' as ChordType, [null, null, 2, 3, 1, null]],
+    ['E', 'dominant seventh' as ChordType, [null, 2, null, 1, null, null]],
+    ['A', 'minor seventh' as ChordType, [null, null, 2, null, 1, null]],
+  ])('%s %s is fingered the way it is taught at the nut', (root, type, expected) => {
+    const first = getChordShapes(root as string, type, 'guitar')[0]!
+    expect(first.kind).toBe('open')
+    expect(first.fingers).toEqual(expected)
+  })
+
+  it('never asks for the little finger in a two-finger open chord', () => {
+    for (const type of CHORD_TYPES) {
+      for (const root of getAllRoots()) {
+        for (const shape of getChordShapes(root, type, 'guitar')) {
+          if (shape.kind !== 'open') continue
+          const fingers = shape.fingers.filter((f): f is number => f !== null)
+          expect(
+            Math.max(...fingers),
+            `${root} ${type} open shape ${shape.frets.join('-')} uses finger ${Math.max(...fingers)} for ${fingers.length} fretted string(s)`,
+          ).toBeLessThanOrEqual(Math.max(fingers.length, 3))
+        }
+      }
+    }
   })
 
   it('offers C major both near the nut and as a barre at the 3rd fret', () => {

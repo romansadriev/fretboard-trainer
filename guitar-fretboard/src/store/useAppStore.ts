@@ -63,6 +63,8 @@ interface AppState {
 
   // ── Computed (derived, updated on query change) ────────────────────────────
   matrix: FretboardMatrix
+  /** True when the fret count is dictated by the chosen box/fingering, not by the slider */
+  fretCountAuto: boolean
   selectionLabel: string
   /** Active notes of the current scale/chord, deduped and sorted ascending — used for playback */
   orderedActiveNotes: PlaybackNote[]
@@ -113,6 +115,15 @@ interface AppState {
 /** A little headroom past a position's last fret so it isn't flush against the slider's edge */
 const POSITION_FRET_PADDING = 2
 
+/**
+ * Shortest neck worth drawing for a single chord fingering. A grip occupies
+ * three or four frets; stretching the picture out to the slider's fifteen
+ * left an open chord as three dots squeezed against the nut with two thirds
+ * of the neck blank. The nut always stays in view, so the player can still
+ * see how far up the shape sits.
+ */
+const CHORD_MIN_FRETS = 5
+
 
 interface DisplayInput {
   query: FretboardQuery
@@ -126,6 +137,7 @@ interface DisplayInput {
 
 interface DisplayResult {
   fretCount: number
+  fretCountAuto: boolean
   matrix: FretboardMatrix
   selectionLabel: string
   orderedActiveNotes: PlaybackNote[]
@@ -162,7 +174,7 @@ function computeDisplay(input: DisplayInput): DisplayResult {
       ? Math.max(...shape.frets.filter((f): f is number => f !== null))
       : 0
     const fretCount = shape
-      ? Math.min(maxFretCount, Math.max(baseFretCount, highestFret + POSITION_FRET_PADDING))
+      ? Math.min(maxFretCount, Math.max(CHORD_MIN_FRETS, highestFret + POSITION_FRET_PADDING))
       : baseFretCount
 
     const rawMatrix = computeFretboard({ ...query, fretCount }, tuning)
@@ -170,6 +182,7 @@ function computeDisplay(input: DisplayInput): DisplayResult {
 
     return {
       fretCount,
+      fretCountAuto: shape !== null,
       matrix,
       selectionLabel,
       orderedActiveNotes: getOrderedActiveNotes(matrix),
@@ -179,7 +192,8 @@ function computeDisplay(input: DisplayInput): DisplayResult {
     }
   }
 
-  const scalePositions = getScalePositions(query, tuning)
+  // Boxes are bounded by the neck the player actually has in front of them.
+  const scalePositions = getScalePositions(query, tuning, maxFretCount)
   const selectedPosition = scalePositions.find((p) => p.index === selectedPositionIndex) ?? null
 
   const fretCount = selectedPosition
@@ -191,6 +205,7 @@ function computeDisplay(input: DisplayInput): DisplayResult {
 
   return {
     fretCount,
+    fretCountAuto: selectedPosition !== null,
     matrix,
     selectionLabel,
     orderedActiveNotes: getOrderedActiveNotes(matrix),

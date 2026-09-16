@@ -33,7 +33,7 @@ const HELP_SEEN_KEY = 'gft_help_seen_v1'
 const App: React.FC = () => {
   const {
     matrix, fretCount, volume, orderedActiveNotes, setAudioLoaded, isAudioLoaded,
-    instrument, language, setLanguage, mode, setMode,
+    instrument, language, setLanguage, mode, setMode, chordShapes, selectedShapeIndex,
   } = useAppStore()
   const [isPlayingScale, setIsPlayingScale] = useState(false)
   const [playingNote, setPlayingNote] = useState<PlaybackNote | null>(null)
@@ -188,6 +188,9 @@ const App: React.FC = () => {
             onPlayNote={handlePlayNote}
             playingNote={playingNote}
             language={language}
+            showFingeringLegend={
+              mode === 'chord' && selectedShapeIndex !== null && chordShapes.length > 0
+            }
           />
         </section>
       </main>
