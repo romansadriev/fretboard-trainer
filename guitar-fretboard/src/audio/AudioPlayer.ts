@@ -92,7 +92,7 @@ export class AudioPlayer {
 
     const loadPromises = INSTRUMENT_RANGE_NOTES.map(async (noteName) => {
       const filename = noteNameToFilename(noteName)
-      const url = `/sounds/${filename}`
+      const url = `${import.meta.env.BASE_URL}sounds/${filename}`
       try {
         const response = await fetch(url)
         if (!response.ok) return // File not found, skip

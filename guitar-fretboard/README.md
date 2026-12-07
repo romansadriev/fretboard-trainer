@@ -1,5 +1,7 @@
 # Fretboard Trainer 🎸
 
+**Открыть в браузере / Try it online:** https://romansadriev.github.io/fretboard-trainer/
+
 Интерактивный тренажёр грифа для гитары, бас-гитары и укулеле — десктопное приложение для Windows.
 
 ## Возможности MVP

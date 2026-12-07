@@ -9,6 +9,9 @@ export default defineConfig({
     tailwindcss(),
   ],
 
+  // GitHub Pages serves the app from /fretboard-trainer/; Tauri and dev use /
+  base: process.env.PAGES_BASE ?? '/',
+
   // Tauri expects a fixed port in dev mode
   server: {
     port: 1420,
